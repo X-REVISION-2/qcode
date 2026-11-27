@@ -1,18 +1,10 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# qcode
+
+qcode is X-REVISION-2’s fork of [OpenCode](https://github.com/anomalyco/opencode), the open source AI coding agent created by Anomaly and the OpenCode contributors. It is distributed under the [MIT license](LICENSE).
+
+The companion desktop client lives in [qcode Desktop](https://github.com/X-REVISION-2/qcode-desktop).
+
+## Upstream OpenCode documentation
 
 <p align="center">
   <a href="README.md">English</a> |
