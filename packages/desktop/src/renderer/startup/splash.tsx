@@ -57,7 +57,14 @@ export function LoadingSplash(props: {
             "bg-v2-background-bg-base": !props.deep,
           }}
         >
-          <Splash class="w-16 h-20 opacity-50 animate-pulse" />
+          <Show when={props.platform.qcode} fallback={<Splash class="w-16 h-20 opacity-50 animate-pulse" />}>
+            <Wordmark
+              brand="qcode-mark"
+              fade={false}
+              muted={false}
+              class="w-12 opacity-50 motion-safe:animate-pulse text-[var(--qcode-wordmark,currentColor)]"
+            />
+          </Show>
         </div>
       }
     >
@@ -80,10 +87,15 @@ export function LoadingSplash(props: {
           <div class="absolute inset-x-0 top-[25.375%]">
             <div class="mx-auto w-full max-w-[720px]">
               <Wordmark
+                brand={props.platform.qcode ? "qcode" : undefined}
                 outline
                 fade={false}
                 muted={false}
-                class="mx-auto block h-auto w-4/5 text-v2-icon-icon-faint opacity-50"
+                class={
+                  props.platform.qcode
+                    ? "mx-auto block h-auto w-1/2 text-[var(--qcode-wordmark,currentColor)] opacity-50"
+                    : "mx-auto block h-auto w-4/5 text-v2-icon-icon-faint opacity-50"
+                }
               />
             </div>
           </div>

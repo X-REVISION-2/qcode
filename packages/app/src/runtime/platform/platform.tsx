@@ -34,6 +34,15 @@ export type FatalRendererErrorLog = {
 }
 
 type PlatformBase = {
+  qcode?: {
+    downloadMLX(action: "status" | "start" | "cancel", model?: string): Promise<{
+      model: string
+      status: "running" | "complete" | "cancelled" | "missing" | "failed"
+    } | null>
+    searchMLX(query: string, signal: AbortSignal): Promise<readonly string[] | null>
+    startMLX(model: string, signal: AbortSignal): Promise<"ready" | "unsupported" | "missing" | "busy" | "portInUse" | "failed">
+  }
+
   requestMicrophone?(): Promise<boolean>
   setVoiceCallActive?(active: boolean): Promise<void>
   /** App version */

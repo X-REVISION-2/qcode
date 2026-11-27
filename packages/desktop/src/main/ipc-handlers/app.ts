@@ -13,6 +13,7 @@ import { ApplicationLifecycle } from "../lifecycle"
 import { finishFirstLaunchOnboarding, isFirstLaunchOnboardingPending } from "../lifecycle/onboarding"
 import { BackgroundService } from "../service/background-service"
 import { getKeepServiceRunning, setKeepServiceRunning } from "../service/keep-running"
+import { mlxDownload, searchMLX, startMLX } from "../service/qcode-mlx"
 import { SidecarCredentials } from "../service/sidecar-credentials"
 import { getWindowID, setBackgroundColor } from "../windows"
 import { sender } from "./context"
@@ -41,6 +42,9 @@ export const appHandlers = AppRpcs.toLayer(
       AppIsFirstLaunchOnboardingPending: isFirstLaunchOnboardingPending,
       AppFinishFirstLaunchOnboarding: ({ createDefaultProject }) =>
         finishFirstLaunchOnboarding(createDefaultProject).pipe(Effect.orDie),
+      AppQcodeMLXDownload: ({ action, model }) => Effect.sync(() => mlxDownload(action, model)),
+      AppSearchQcodeMLX: ({ query }) => Effect.promise((signal) => searchMLX(query, signal)),
+      AppStartQcodeMLX: ({ model }) => Effect.promise((signal) => startMLX(model, signal)),
       AppCheckAppExists: ({ appName }) => checkAppExists(appName).pipe(Effect.orDie),
       AppResolveAppPath: ({ appName }) => resolveAppPath(appName).pipe(Effect.orDie),
       AppSetBackgroundColor: ({ color }) => Effect.sync(() => setBackgroundColor(color)),

@@ -1,6 +1,7 @@
 import { $ } from "bun"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { qcodeDevIdentity } from "../src/main/identity"
 
 export async function prepareDevElectron() {
   const electron = dirname(fileURLToPath(import.meta.resolve("electron/package.json")))
@@ -9,6 +10,7 @@ export async function prepareDevElectron() {
   const hash = new Bun.CryptoHasher("sha256")
     .update(electron)
     .update(process.arch)
+    .update(JSON.stringify(qcodeDevIdentity))
     .update(await Bun.file(join(electron, "package.json")).text())
     .update(await icon.arrayBuffer())
     .update(await Bun.file(import.meta.filename).text())
@@ -16,7 +18,7 @@ export async function prepareDevElectron() {
     .slice(0, 16)
 
   const root = join(import.meta.dirname, "../node_modules/.cache/opencode-dev", hash)
-  const bundle = join(root, "OpenCode Dev.app")
+  const bundle = join(root, `${qcodeDevIdentity.appName}.app`)
   // Electron uses the executable's name to distinguish development from packaged apps.
   const executable = join(bundle, "Contents/MacOS/Electron")
 
@@ -28,10 +30,10 @@ export async function prepareDevElectron() {
   const plist = join(bundle, "Contents/Info.plist")
 
   for (const key of ["CFBundleName", "CFBundleDisplayName"]) {
-    await $`plutil -replace ${key} -string ${"OpenCode Dev"} ${plist}`
+    await $`plutil -replace ${key} -string ${qcodeDevIdentity.appName} ${plist}`
   }
 
-  await $`plutil -replace CFBundleIdentifier -string ai.opencode.desktop.dev ${plist}`
+  await $`plutil -replace CFBundleIdentifier -string ${qcodeDevIdentity.appID} ${plist}`
   await $`plutil -insert NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac -bool true ${plist}`
   await Bun.write(join(bundle, "Contents/Resources/electron.icns"), icon)
   // Changing the bundle resources invalidates Electron's signature.

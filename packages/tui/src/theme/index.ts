@@ -22,10 +22,47 @@ type BothModes = ThemeDocument & {
   readonly light: ModeDefinition
   readonly dark: ModeDefinition
 }
+export const DEFAULT_THEME_NAME = "qcode"
+
+let qcodeTheme: BothModes | undefined
 let opencodeTheme: BothModes | undefined
 let opencodeClassicTheme: BothModes | undefined
 
-/** The default "opencode" theme. */
+export function getQcodeTheme() {
+  qcodeTheme ??= parseThemeDocument(
+    {
+      ...opencode,
+      base: {
+        ...opencode.base,
+        categorical: ["orange", "blue", "green", "purple", "red"],
+        markdown: { ...opencode.base.markdown, heading: "$hue.accent.400" },
+      },
+      light: {
+        ...opencode.light,
+        hue: {
+          ...opencode.light.hue,
+          orange: { ...opencode.light.hue.orange, "400": "#9c4819" },
+          accent: "$hue.orange",
+          interactive: "$hue.orange",
+        },
+        markdown: { ...opencode.light.markdown, heading: "$hue.accent.400" },
+      },
+      dark: {
+        ...opencode.dark,
+        hue: {
+          ...opencode.dark.hue,
+          orange: { ...opencode.dark.hue.orange, "200": "#d5ad91", "400": "#ff9d54" },
+          accent: "$hue.orange",
+          interactive: "$hue.orange",
+        },
+      },
+    },
+    DEFAULT_THEME_NAME,
+  ) as BothModes
+  return qcodeTheme
+}
+
+/** The upstream "opencode" theme. */
 export function getOpenCodeTheme() {
   opencodeTheme ??= parseThemeDocument(opencode, "opencode") as BothModes
   return opencodeTheme
@@ -41,13 +78,14 @@ function listThemes(): Record<string, ThemeDocumentSource> {
   // Priority: defaults < custom files < generated system.
   const themes: Record<string, ThemeDocumentSource> = {
     ...DEFAULT_THEMES,
+    [DEFAULT_THEME_NAME]: getQcodeTheme(),
     opencode: getOpenCodeTheme(),
     "opencode-classic": getOpenCodeClassicTheme(),
     ...customThemes,
   }
   return {
     ...themes,
-    system: systemTheme ?? themes.system ?? themes.opencode,
+    system: systemTheme ?? themes.system ?? themes[DEFAULT_THEME_NAME],
   }
 }
 

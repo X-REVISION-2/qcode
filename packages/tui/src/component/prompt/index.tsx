@@ -1574,6 +1574,12 @@ export function Prompt(props: PromptProps) {
     resetComposer()
   }
 
+  const showModelHelp = () => {
+    if (props.sessionID) return false
+    const model = local.model.current()
+    return !model || (model.providerID === "opencode" && model.modelID === "big-pickle")
+  }
+
   // Keep the last resolved prompt display visible while destination catalogs load;
   // availability and submission still use the live location-scoped catalog.
   const promptDisplay = createMemo<{
@@ -1640,7 +1646,7 @@ export function Prompt(props: PromptProps) {
   const metadataAnimationsEnabled = () => animationsEnabled() && animateMetadata
   const agentMetaAlpha = createFadeIn(() => !!agentLabel(), metadataAnimationsEnabled)
   const modelMetaAlpha = createFadeIn(
-    () => !!promptDisplay().agentLabel && store.mode === "normal",
+    () => (showModelHelp() || !!promptDisplay().agentLabel) && store.mode === "normal",
     metadataAnimationsEnabled,
   )
   const variantMetaAlpha = createFadeIn(
@@ -1908,6 +1914,7 @@ export function Prompt(props: PromptProps) {
                 agent={agentLabel()}
                 auto={local.permission.mode === "autoaccept"}
                 model={promptDisplay().modelLabel}
+                modelHelp={showModelHelp()}
                 provider={promptDisplay().providerLabel}
                 variant={promptDisplay().variant}
                 speed={promptDisplay().speed}

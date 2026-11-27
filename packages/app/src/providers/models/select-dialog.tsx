@@ -1,3 +1,5 @@
+import { usePlatform } from "@/runtime/platform/platform"
+import { QcodeModels } from "./qcode-models"
 import { Popover } from "@kobalte/core/popover"
 import {
   batch,
@@ -629,6 +631,7 @@ function ChatgptPlanFooter() {
 }
 
 export function DialogSelectModel(props: { provider?: string; model?: ModelState }) {
+  const qcode = usePlatform().qcode
   const dialog = useDialog()
   const language = useLanguage()
 
@@ -1212,6 +1215,11 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             placeholder={language.t("dialog.model.search.placeholder")}
             trailing={
               <>
+                <Show when={qcode}>
+                  <Button variant="ghost" onClick={() => dialog.show(
+                    () => <QcodeModels selection={props.model} />,
+                  )}>{language.t("qcode.models")}</Button>
+                </Show>
                 <Tooltip
                   placement="top"
                   gutter={4}

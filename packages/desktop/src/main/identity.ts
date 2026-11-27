@@ -22,7 +22,14 @@ const appIDs: Record<Channel, string> = {
 // clicks to bare `electron.exe`.
 const LOCAL_APP_USER_MODEL_ID = "ai.opencode.desktop.local"
 
-export function resolveIdentity(channel: Channel, packaged: boolean) {
+export const qcodeDevIdentity = {
+  appName: "qcode Desktop",
+  appID: "local.qcode.desktop",
+  appUserModelID: "local.qcode.desktop",
+}
+
+export function resolveIdentity(channel: Channel, packaged: boolean, qcodeDev = false) {
+  if (qcodeDev && !packaged) return qcodeDevIdentity
   return {
     appName: packaged ? appNames[channel] : "OpenCode Dev",
     appID: packaged ? appIDs[channel] : "ai.opencode.desktop.dev",

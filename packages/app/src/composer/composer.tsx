@@ -8,6 +8,7 @@ import { Keybind } from "@opencode/ui/keybind"
 import { Slash } from "@opencode/ui/slash"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { ComposerEditor } from "./editor/editor"
+import { QcodeModels } from "@/providers/models/qcode-models"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
@@ -26,6 +27,7 @@ export function Composer(props: {
   model: ComposerModel
   borderUnderlay?: boolean
   readOnly?: boolean
+  qcodeModelHelp?: boolean
   suggestionBoundary?: () => HTMLElement | undefined
 }) {
   const dialog = useDialog()
@@ -48,7 +50,15 @@ export function Composer(props: {
     return language.t("dialog.model.select.title")
   }
 
+  const modelHelp = () => {
+    if (!props.qcodeModelHelp || props.model.model.preview) return false
+    const selection = props.model.model.selection
+    const key = selection.key()
+    return !key || (key.providerID === "opencode" && key.modelID === "big-pickle")
+  }
+
   const modelLabel = () => {
+    if (modelHelp()) return { model: language.t("qcode.modelHelp.hint") }
     const preview = props.model.model.preview
     const label = preview ? preview.label : props.model.model.label
 
@@ -77,11 +87,14 @@ export function Composer(props: {
             loading={props.model.model.loading}
             preview={!!props.model.model.preview}
             paid={props.model.model.paid}
-            title={language.t("command.model.choose")}
-            keybind={command.keybindParts("model.choose")}
+            title={language.t(modelHelp() ? "qcode.modelHelp" : "command.model.choose")}
+            keybind={modelHelp() ? [] : command.keybindParts("model.choose")}
             model={props.model.model.selection}
             label={modelLabel()}
             onClose={props.model.restoreFocus}
+            onHelp={modelHelp() ? () => dialog.show(
+              () => <QcodeModels initialTab="help" selection={props.model.model.selection} />, props.model.restoreFocus,
+            ) : undefined}
             onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
           />
         }
@@ -100,6 +113,7 @@ function ComposerModelControl(props: {
   label: ComposerModelLabel
   onClose: () => void
   onUnpaidClick: () => void
+  onHelp?: () => void
 }) {
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
   const shouldAnimate = createMemo<boolean>((previous) => previous ?? (props.loading && !props.preview))
@@ -192,7 +206,7 @@ function ComposerModelControl(props: {
       >
         {/* While loading, the drawer would open on a catalog that isn't there yet, so the inert chip stands in. */}
         <Show
-          when={mobile() && !props.loading}
+          when={mobile() && !props.loading && !props.onHelp}
           fallback={
             <Button
               ref={trigger}
@@ -205,7 +219,8 @@ function ComposerModelControl(props: {
               style={{ height: "28px" }}
               aria-busy={pending() || undefined}
               onMouseDown={(event: MouseEvent) => event.preventDefault()}
-              onClick={(event: MouseEvent) =>
+              onClick={(event: MouseEvent) => {
+                if (props.onHelp) return props.onHelp()
                 dispatch({
                   type: "clicked",
                   detail: event.detail,
@@ -213,7 +228,7 @@ function ComposerModelControl(props: {
                   mobile: mobile(),
                   dialogOpen: !!dialog.active,
                 })
-              }
+              }}
             >
               {content()}
             </Button>

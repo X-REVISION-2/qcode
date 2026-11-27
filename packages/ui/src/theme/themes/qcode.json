@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "qcode",
+  "id": "qcode",
+  "light": {
+    "palette": {
+      "neutral": "#f8f4ef",
+      "ink": "#27211d",
+      "primary": "#a7440c",
+      "accent": "#a7440c",
+      "success": "#3f6b30",
+      "warning": "#8b550c",
+      "error": "#a43336",
+      "info": "#306679"
+    },
+    "overrides": { "qcode-wordmark": "#a7440c" }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#161719",
+      "ink": "#eeeae5",
+      "primary": "#ff9d54",
+      "accent": "#ff9d54",
+      "success": "#adcf94",
+      "warning": "#f4c379",
+      "error": "#ff9a91",
+      "info": "#94bccf"
+    },
+    "overrides": { "qcode-wordmark": "#ff9d54" }
+  }
+}
