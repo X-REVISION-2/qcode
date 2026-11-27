@@ -65,6 +65,9 @@ const CAPTURES_CRASHES = ["local", "dev", "beta"].includes(import.meta.env.VITE_
 
 export function AppBaseProviders(
   props: ParentProps<{
+    productName?: string
+    defaultTheme?: string
+    defaultScheme?: "dark" | "light" | "system"
     locale?: Locale
     onNativeTranslations?: Parameters<typeof LanguageProvider>[0]["onNativeTranslations"]
     onThemeApplied?: (mode: "light" | "dark", scheme: "system" | "light" | "dark") => void
@@ -74,9 +77,9 @@ export function AppBaseProviders(
 
   return (
     <MetaProvider>
-      <Title>OpenCode</Title>
+      <Title>{props.productName ?? "OpenCode"}</Title>
       <Font />
-      <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
+      <ThemeProvider defaultTheme={props.defaultTheme} defaultScheme={props.defaultScheme} onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
             <ErrorBoundary

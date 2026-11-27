@@ -1,3 +1,5 @@
+import { QcodeModels } from "@/providers/models/qcode-models"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
@@ -21,6 +23,7 @@ const withCategory = (category: string) => {
 
 export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   const command = useCommand()
+  const qcode = usePlatform().qcode
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
@@ -107,12 +110,26 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   }
 
   command.register("composer", () => [
+    ...(qcode ? [
+      modelCommand({
+        id: "qcode.mlx",
+        title: language.t("qcode.mlx.catalog"),
+        slash: "mlx",
+        onSelect: () => void dialog.show(() => <QcodeModels selection={model} downloadOnly />),
+      }),
+      modelCommand({
+        id: "qcode.modelHelp",
+        title: language.t("qcode.modelHelp"),
+        slash: "mhelp",
+        onSelect: () => void dialog.show(() => <QcodeModels selection={model} initialTab="help" />),
+      }),
+    ] : []),
     modelCommand({
       id: "model.choose",
       title: language.t("command.model.choose"),
       description: language.t("command.model.choose.description"),
       keybind: "mod+'",
-      slash: "model",
+      slash: qcode ? "models" : "model",
       onSelect: chooseModel,
     }),
     modelCommand({

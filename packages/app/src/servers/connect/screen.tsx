@@ -1,3 +1,4 @@
+import { usePlatform } from "@/runtime/platform/platform"
 import { lazy, Show, Suspense, type Component, type ComponentProps } from "solid-js"
 import { Button } from "@opencode/ui/button"
 import { TextInput } from "@opencode/ui/text-input"
@@ -21,6 +22,7 @@ export function ConnectServerForm(props: {
   scanner: Component<ComponentProps<typeof PairingScanner>>
 }) {
   const language = useLanguage()
+  const qcode = usePlatform().qcode
 
   const form = props.form
 
@@ -29,8 +31,8 @@ export function ConnectServerForm(props: {
   return (
     <main data-component="connect-server" aria-labelledby="server-connect-title">
       <div class="server-connect-content">
-        <div class="server-connect-brand" role="img" aria-label="OpenCode">
-          <Wordmark />
+        <div class="server-connect-brand" role="img" aria-label={qcode ? "qcode" : "OpenCode"}>
+          <Wordmark brand={qcode ? "qcode" : undefined} />
         </div>
         <header>
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>

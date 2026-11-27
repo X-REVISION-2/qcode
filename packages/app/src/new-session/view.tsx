@@ -1,3 +1,8 @@
+import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { Wordmark } from "@opencode/ui/wordmark"
+import { QcodeModels } from "@/providers/models/qcode-models"
+import { usePlatform } from "@/runtime/platform/platform"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
@@ -66,6 +71,9 @@ export function NewSessionView(props: {
   )
 
   const settings = useSettings()
+  const language = useLanguage()
+  const dialog = useDialog()
+  const qcode = usePlatform().qcode
 
   const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
   const [logo, setLogo] = createSignal<HTMLDivElement>()
@@ -102,17 +110,27 @@ export function NewSessionView(props: {
         />
         <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
           <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <NewSessionWordmark
-              ref={setLogo}
-              state={wordmark}
-              onEvent={dispatchWordmark}
-              play
-              sound={settings.sounds.interfaceEnabled}
-            />
+            <Show when={qcode} fallback={
+              <NewSessionWordmark
+                ref={setLogo}
+                state={wordmark}
+                onEvent={dispatchWordmark}
+                play
+                sound={settings.sounds.interfaceEnabled}
+              />
+            }>
+              <div class="flex flex-col items-center text-center">
+                <span class="sr-only">qcode</span>
+                <div aria-hidden="true" class="w-1/2 text-[var(--qcode-wordmark,currentColor)]">
+                  <Wordmark brand="qcode" fade={false} muted={false} class="block h-auto w-full" />
+                </div>
+                <span class="mt-2 text-text-weak">{language.t("qcode.builtOn")}</span>
+              </div>
+            </Show>
             <div class="mt-8 flex flex-col gap-3">
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
-                  <Composer model={props.composer} />
+                  <Composer model={props.composer} qcodeModelHelp={!!qcode} />
                 </div>
                 <Show when={props.project.selected()}>
                   {(project) => (
@@ -127,6 +145,11 @@ export function NewSessionView(props: {
                   )}
                 </Show>
               </div>
+              <Show when={qcode}>
+                <Button class="self-start" variant="ghost" onClick={() => dialog.show(
+                  () => <QcodeModels initialTab="help" selection={props.composer.model.selection} />,
+                )}>{language.t("qcode.modelHelp")}</Button>
+              </Show>
               <Show when={props.project.empty()}>
                 <PromptProjectAddButton controller={props.project} />
               </Show>

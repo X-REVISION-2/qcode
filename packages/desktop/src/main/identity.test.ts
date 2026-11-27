@@ -4,7 +4,24 @@ import { isCollidingDevShortcut, resolveIdentity } from "./identity"
 test.each([
   {
     channel: "dev",
+    packaged: false,
+    qcodeDev: true,
+    appName: "qcode Desktop",
+    appID: "local.qcode.desktop",
+    appUserModelID: "local.qcode.desktop",
+  },
+  {
+    channel: "dev",
     packaged: true,
+    qcodeDev: true,
+    appName: "OpenCode Dev",
+    appID: "ai.opencode.desktop.dev",
+    appUserModelID: "ai.opencode.desktop.dev",
+  },
+  {
+    channel: "dev",
+    packaged: true,
+    qcodeDev: false,
     appName: "OpenCode Dev",
     appID: "ai.opencode.desktop.dev",
     appUserModelID: "ai.opencode.desktop.dev",
@@ -12,6 +29,7 @@ test.each([
   {
     channel: "beta",
     packaged: true,
+    qcodeDev: false,
     appName: "OpenCode Beta",
     appID: "ai.opencode.desktop.beta",
     appUserModelID: "ai.opencode.desktop.beta",
@@ -19,6 +37,7 @@ test.each([
   {
     channel: "prod",
     packaged: true,
+    qcodeDev: false,
     appName: "OpenCode",
     appID: "ai.opencode.desktop",
     appUserModelID: "ai.opencode.desktop",
@@ -26,6 +45,7 @@ test.each([
   {
     channel: "local",
     packaged: false,
+    qcodeDev: false,
     appName: "OpenCode Dev",
     appID: "ai.opencode.desktop.dev",
     appUserModelID: "ai.opencode.desktop.local",
@@ -33,14 +53,15 @@ test.each([
   {
     channel: "dev",
     packaged: false,
+    qcodeDev: false,
     appName: "OpenCode Dev",
     appID: "ai.opencode.desktop.dev",
     appUserModelID: "ai.opencode.desktop.local",
   },
 ] as const)(
-  "identity for $channel (packaged=$packaged) isolates unpackaged AUMID from installed channels",
-  ({ channel, packaged, appName, appID, appUserModelID }) => {
-    expect(resolveIdentity(channel, packaged)).toEqual({ appName, appID, appUserModelID })
+  "identity for $channel (packaged=$packaged, qcodeDev=$qcodeDev) isolates unpackaged AUMID from installed channels",
+  ({ channel, packaged, qcodeDev, appName, appID, appUserModelID }) => {
+    expect(resolveIdentity(channel, packaged, qcodeDev)).toEqual({ appName, appID, appUserModelID })
   },
 )
 

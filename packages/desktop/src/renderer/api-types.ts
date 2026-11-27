@@ -23,6 +23,12 @@ export type ElectronAPI = {
   acknowledgeDeepLinks(attempt: number): void
   isFirstLaunchOnboardingPending(): Promise<boolean>
   finishFirstLaunchOnboarding(createDefaultProject: boolean): Promise<string | null>
+  qcodeMLXDownload(action: "status" | "start" | "cancel", model?: string): Promise<{
+    model: string
+    status: "running" | "complete" | "cancelled" | "missing" | "failed"
+  } | null>
+  searchQcodeMLX(query: string, signal: AbortSignal): Promise<readonly string[] | null>
+  startQcodeMLX(model: string, signal: AbortSignal): Promise<"ready" | "unsupported" | "missing" | "busy" | "portInUse" | "failed">
   checkAppExists(appName: string): Promise<boolean>
   resolveAppPath(appName: string): Promise<string | null>
   /** The namespaces the preload read before the page ran; `createDesktopStorage` serves each first read from it. */

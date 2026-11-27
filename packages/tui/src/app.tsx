@@ -64,6 +64,8 @@ import { LocationProvider, useLocation } from "./context/location"
 import { LocalProvider, useLocal } from "./context/local"
 import { PermissionProvider } from "./context/permission"
 import { DialogModel } from "./component/dialog-model"
+import { DialogModelHelp } from "./component/dialog-model-help"
+import { createMLXDownloads, DialogMLXLibrary } from "./component/dialog-mlx-library"
 import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
 import { DialogUsage } from "./component/usage"
@@ -502,6 +504,7 @@ function App() {
   const dimensions = useTerminalDimensions()
   const renderer = useRenderer()
   const dialog = useDialog()
+  const mlxDownloads = createMLXDownloads()
   const local = useLocal()
   const sessionTabs = useSessionTabs()
   const panels = usePanel()
@@ -660,23 +663,23 @@ function App() {
     if (!terminalTitleEnabled()) return
 
     if (route.data.type === "home") {
-      setTerminalTitle(renderer, "OpenCode")
+      setTerminalTitle(renderer, "qcode")
       return
     }
 
     if (route.data.type === "session") {
       const title = session?.title
       if (!title || isFallbackTitle(title)) {
-        setTerminalTitle(renderer, "OpenCode")
+        setTerminalTitle(renderer, "qcode")
         return
       }
 
-      setTerminalTitle(renderer, `OC | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
+      setTerminalTitle(renderer, `qcode | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
       return
     }
 
     if (route.data.type === "plugin") {
-      setTerminalTitle(renderer, `OC | ${route.data.name}`)
+      setTerminalTitle(renderer, `qcode | ${route.data.name}`)
     }
   })
 
@@ -929,6 +932,20 @@ function App() {
         run: () => {
           dialog.replace(() => <DialogModel />)
         },
+      },
+      {
+        name: "model.help",
+        title: "Model help",
+        category: "Agent",
+        slash: { name: "mhelp" },
+        run: () => dialog.replace(() => <DialogModelHelp />),
+      },
+      {
+        name: "model.mlx-library",
+        title: "Browse & download MLX models",
+        category: "Agent",
+        slash: { name: "mlx" },
+        run: () => dialog.replace(() => <DialogMLXLibrary downloads={mlxDownloads} />),
       },
       {
         name: "model.cycle_recent",

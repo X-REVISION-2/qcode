@@ -8,6 +8,7 @@ import {
   WindowPinchZoomChanged,
   WindowZoomChanged,
 } from "../../shared/ipc-rpc/events"
+import { qcodeDevIdentity } from "../identity"
 import { emitIpcEvent } from "../ipc-events"
 import type { DesktopPaths } from "../paths"
 import { BACKGROUND_COLOR_KEY, PINCH_ZOOM_ENABLED_KEY, ZOOM_LEVEL_KEY } from "../storage/keys"
@@ -26,7 +27,7 @@ let backgroundColor: string | undefined
 
 export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) {
   return {
-    title: "OpenCode",
+    title: process.env.QCODE_DESKTOP_DEV === "1" && !app.isPackaged ? qcodeDevIdentity.appName : "OpenCode",
     icon: iconPath(path, paths),
     backgroundColor: backgroundColor ?? storedBackgroundColor(),
     ...platformFrame(tone(), storedZoomLevel()),

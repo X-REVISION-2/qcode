@@ -1,8 +1,28 @@
 # qcode
 
-qcode is X-REVISION-2’s fork of [OpenCode](https://github.com/anomalyco/opencode), the open source AI coding agent created by Anomaly and the OpenCode contributors. It is distributed under the [MIT license](LICENSE).
+qcode is X-REVISION-2’s fork of [OpenCode](https://github.com/anomalyco/opencode), the AI coding agent created by [Anomaly](https://anoma.ly) and the OpenCode contributors. OpenCode’s original copyright and MIT license are preserved in [LICENSE](LICENSE).
 
 The companion desktop client lives in [qcode Desktop](https://github.com/X-REVISION-2/qcode-desktop).
+
+qcode adds an orange terminal theme and a searchable Hugging Face model library. Run `bun install --frozen-lockfile` and `bun run dev --standalone` from this checkout. In the TUI, use `/mhelp` for a guide to model types and `/mlx` to browse and download models with the Hugging Face CLI. If your settings already specify a theme, open `/themes` and select `qcode`.
+
+### Use a local Exo server
+
+Start Exo and launch a text model in its dashboard. qcode discovers Exo’s catalog at `http://127.0.0.1:52415/v1/models`. Choose **Exo** in `/connect` for setup or to open its discovered models. You can also select Exo models directly from `/models`. Exo serves the requests through its OpenAI-compatible Chat Completions endpoint. Choose a model that supports tool calling for coding tasks.
+
+For a different Exo address, add this to your existing `opencode.json`:
+
+```json
+{
+  "providers": {
+    "exo": {
+      "settings": { "baseURL": "http://127.0.0.1:52415/v1" }
+    }
+  }
+}
+```
+
+For a qcode server running on another machine, use an Exo address reachable from that server.
 
 ## Upstream OpenCode documentation
 

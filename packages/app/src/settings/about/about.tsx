@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createResource, createSignal, onCleanup, untrack } from "solid-js"
+import { Wordmark } from "@opencode/ui/wordmark"
+import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, untrack } from "solid-js"
 import { writeClipboard } from "@opencode/session-ui/copy"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Tooltip } from "@opencode/ui/tooltip"
@@ -147,7 +148,11 @@ export function SettingsAbout(props: { active: boolean }) {
         <p>{language.t("settings.about.license")}</p>
       </div>
 
-      <AnimatedWordmark active={props.active} />
+      <Show when={platform.qcode} fallback={<AnimatedWordmark active={props.active} />}>
+        <div role="img" aria-label="qcode" class="text-[var(--qcode-wordmark,currentColor)]">
+          <Wordmark brand="qcode" fade={false} muted={false} class="settings-about-wordmark" />
+        </div>
+      </Show>
 
       <div class="settings-about-credits">
         <p>{language.rich("settings.about.writtenByNames", { names: language.list(writerCredits()) })}</p>

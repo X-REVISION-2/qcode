@@ -10,6 +10,7 @@ export function PromptMetadataRow(props: {
   agent?: string
   auto: boolean
   model: string
+  modelHelp?: boolean
   provider: string
   variant?: string
   /** The model's selected speed; unset at its standard speed. */
@@ -33,11 +34,11 @@ export function PromptMetadataRow(props: {
       terminalWidth: dimensions().width,
       agent: props.agent ?? "",
       auto: props.auto,
-      model: props.model,
-      provider: props.provider,
-      variant: props.variant,
-      speed: props.speed,
-      limit: props.limit?.text,
+      model: props.modelHelp ? "/mhelp for model help" : props.model,
+      provider: props.modelHelp ? "" : props.provider,
+      variant: props.modelHelp ? undefined : props.variant,
+      speed: props.modelHelp ? undefined : props.speed,
+      limit: props.modelHelp ? undefined : props.limit?.text,
     })
   })
 
@@ -53,7 +54,7 @@ export function PromptMetadataRow(props: {
       }}
     >
       <Show
-        when={(props.mode === "shell" || props.agent) && (layout().agent || layout().model)}
+        when={(props.mode === "shell" || props.agent || props.modelHelp) && (layout().agent || layout().model)}
         fallback={<box height={1} />}
       >
         <Show when={layout().agent}>

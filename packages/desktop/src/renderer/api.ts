@@ -27,6 +27,9 @@ export const api: ElectronAPI = {
   isFirstLaunchOnboardingPending: () => invoke("AppIsFirstLaunchOnboardingPending"),
   finishFirstLaunchOnboarding: (createDefaultProject) =>
     invoke("AppFinishFirstLaunchOnboarding", { createDefaultProject }),
+  qcodeMLXDownload: (action, model) => invoke("AppQcodeMLXDownload", { action, model }),
+  searchQcodeMLX: (query, signal) => cancellable("AppSearchQcodeMLX", { query }, signal),
+  startQcodeMLX: (model, signal) => cancellable("AppStartQcodeMLX", { model }, signal),
   checkAppExists: (appName) => invoke("AppCheckAppExists", { appName }),
   resolveAppPath: (appName) => invoke("AppResolveAppPath", { appName }),
   getStorageSnapshot: () => window.electron.storageSnapshot,

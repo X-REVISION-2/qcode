@@ -25,6 +25,24 @@ export const AppFinishFirstLaunchOnboarding = Rpc.make("AppFinishFirstLaunchOnbo
   success: Schema.NullOr(Schema.String),
 })
 
+export const AppQcodeMLXDownload = Rpc.make("AppQcodeMLXDownload", {
+  payload: { action: Schema.Literals(["status", "start", "cancel"]), model: Schema.optional(Schema.String) },
+  success: Schema.NullOr(Schema.Struct({
+    model: Schema.String,
+    status: Schema.Literals(["running", "complete", "cancelled", "missing", "failed"]),
+  })),
+})
+
+export const AppSearchQcodeMLX = Rpc.make("AppSearchQcodeMLX", {
+  payload: { query: Schema.String },
+  success: Schema.NullOr(Schema.Array(Schema.String)),
+})
+
+export const AppStartQcodeMLX = Rpc.make("AppStartQcodeMLX", {
+  payload: { model: Schema.String },
+  success: Schema.Literals(["ready", "unsupported", "missing", "busy", "portInUse", "failed"]),
+})
+
 export const AppCheckAppExists = Rpc.make("AppCheckAppExists", {
   payload: { appName: Schema.String },
   success: Schema.Boolean,
@@ -89,6 +107,9 @@ export const AppRpcs = RpcGroup.make(
   AppIsFirstLaunchOnboardingPending,
   AppFinishFirstLaunchOnboarding,
   AppCheckAppExists,
+  AppQcodeMLXDownload,
+  AppSearchQcodeMLX,
+  AppStartQcodeMLX,
   AppResolveAppPath,
   AppSetBackgroundColor,
   AppExportDebugLogs,

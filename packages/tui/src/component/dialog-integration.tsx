@@ -31,11 +31,13 @@ import {
   DialogLayout,
   useDialog,
 } from "../ui/dialog"
+import { DialogAlert } from "../ui/dialog-alert"
 import { DialogPrompt } from "../ui/dialog-prompt"
 import { DialogSelect } from "../ui/dialog-select"
 import { Link } from "../ui/link"
 import { useToast } from "../ui/toast"
 import { errorMessage } from "../util/error"
+import { DialogModel } from "./dialog-model"
 import {
   formInitialValues,
   formLabel,
@@ -130,7 +132,7 @@ export function DialogIntegration(
   })
 
   const options = createMemo(() => {
-    return integrations().map((integration) => {
+    const options = integrations().map((integration) => {
       const methods = connectMethods(integration)
       const credentials = credentialConnections(integration)
       let category = "Services"
@@ -154,6 +156,36 @@ export function DialogIntegration(
         },
       }
     })
+    if (props.integrationID !== undefined || options.some((option) => option.value === "exo" && !option.disabled))
+      return options
+
+    const exoAvailable = () =>
+      (data.location.model.list(location) ?? []).some(
+        (model) => model.providerID === "exo" && model.status !== "deprecated",
+      )
+
+    return [
+      {
+        title: "Exo",
+        value: "exo",
+        description: "Local inference",
+        footer: exoAvailable() ? "Models available" : "Setup",
+        category: "Local",
+        onSelect: () => {
+          if (exoAvailable()) {
+            dialog.replace(() => <DialogModel integrationID="exo" />)
+            return
+          }
+          dialog.replace(() => (
+            <DialogAlert
+              title="Connect to Exo"
+              message="Start Exo and load a text model. qcode discovers models at 127.0.0.1:52415. Once available, choose one in /models."
+            />
+          ))
+        },
+      },
+      ...options.filter((option) => option.value !== "exo"),
+    ]
   })
 
   return (

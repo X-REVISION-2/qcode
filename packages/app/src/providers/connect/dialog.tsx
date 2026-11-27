@@ -18,6 +18,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { popularProviders } from "@/providers/catalog/order"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
+import { QcodeModels } from "@/providers/models/qcode-models"
 import type { ModelSelection } from "@/providers/models/selection"
 import { decode64 } from "@/runtime/persistence/base64"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -68,6 +69,7 @@ export const DialogConnectProvider: Component<{
   onDone?: () => void
   onConnected?: (provider: string) => void
 }> = (props) => {
+  const qcode = usePlatform().qcode
   const fallback = useProviderConnectController()
   const external = props.controller ?? fallback
   const language = useLanguage()
@@ -249,7 +251,14 @@ export const DialogConnectProvider: Component<{
               keyed
               when={view().provider}
               fallback={
-                <ProviderPicker directory={props.directory} onSelect={controller.select} onPrepare={holdFocus} />
+                <ProviderPicker
+                  directory={props.directory}
+                  onSelect={controller.select}
+                  onPrepare={holdFocus}
+                  onExo={qcode ? () => void dialog.show(
+                    () => <QcodeModels initialTab="exo" selection={props.selection} />,
+                  ) : undefined}
+                />
               }
             >
               {(provider) => <ProviderSteps provider={provider} controller={controller} />}
@@ -280,7 +289,14 @@ const providerNote = (id: string) => {
   if (id === "opencode-go") return "dialog.provider.opencodeGo.tagline" as const
 }
 
-function ProviderPicker(props: { directory?: string; onSelect: (provider: string) => void; onPrepare?: () => void }) {
+const exoProvider: IntegrationInfo = { id: "exo", name: "Exo", methods: [], connections: [] }
+
+function ProviderPicker(props: {
+  directory?: string
+  onSelect: (provider: string) => void
+  onPrepare?: () => void
+  onExo?: () => void
+}) {
   const integrations = useIntegrations(() => props.directory)
   const language = useLanguage()
 
@@ -291,14 +307,18 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
     filter: "",
   })
 
+  // Integrations that only read environment variables have nothing to connect from here.
+  const environmentOnly = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0
+  const exoShortcut = () => !!props.onExo && !integrations.list().some((row) => row.id === "exo" && !environmentOnly(row))
+
   // MCP servers are connected and managed from the MCP dialog, not here. OpenCode Go connects through OpenCode, so
   // it's only listed for people who already saved a Go key.
   const all = createMemo(() => {
     const query = store.filter.trim().toLowerCase()
 
-    return integrations
-      .list()
-      .filter((row) => row.metadata?.source !== "mcp")
+    const rows = integrations.list().filter((row) => row.metadata?.source !== "mcp")
+    const offered = exoShortcut() ? [...rows.filter((row) => row.id !== "exo"), exoProvider] : rows
+    return offered
       .filter((row) => row.id !== "opencode-go" || row.connections.some((item) => item.type === "credential"))
       .filter((row) => !query || `${row.id} ${row.name}`.toLowerCase().includes(query))
   })
@@ -329,8 +349,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
     { title: language.t("dialog.provider.group.services"), items: services },
   ]
 
-  // An integration that only reads environment variables has nothing to connect from here.
-  const disabled = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0
+  const disabled = (row: IntegrationInfo) => row !== exoProvider && environmentOnly(row)
 
   const rows = createMemo(() => [...connected(), ...popular(), ...services()].filter((row) => !disabled(row)))
 
@@ -340,6 +359,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
   onMount(() => search?.focus({ preventScroll: true }))
 
   const connect = (provider: string) => {
+    if (provider === "exo" && exoShortcut()) return props.onExo?.()
     props.onPrepare?.()
     props.onSelect(provider)
   }

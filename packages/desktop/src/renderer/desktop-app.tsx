@@ -56,7 +56,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   const windowState = { id: props.api.getWindowID(), version: props.version }
   const initialUrl = getLastActiveUrl(windowState.id)
   const url = new URL(initialUrl, "http://localhost")
+  const qcode = import.meta.env.VITE_QCODE_DESKTOP === true
   const platform = createDesktopPlatform(props.api, windowState)
+  if (qcode) platform.qcode = { downloadMLX: props.api.qcodeMLXDownload, searchMLX: props.api.searchQcodeMLX, startMLX: props.api.startQcodeMLX }
 
   const startup = createStartupDriver({
     api: props.api,
@@ -141,6 +143,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   return (
     <PlatformProvider value={platform}>
       <AppBaseProviders
+        productName={qcode ? "qcode Desktop" : undefined}
+        defaultTheme={qcode ? "qcode" : undefined}
+        defaultScheme={qcode ? "dark" : undefined}
         locale={selectStartupLocale(startup.state())}
         onNativeTranslations={(bundle) => void props.api.setNativeTranslations(bundle).catch(() => undefined)}
         onThemeApplied={(mode, scheme) => {

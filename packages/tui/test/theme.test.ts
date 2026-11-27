@@ -1,8 +1,17 @@
 import { expect, test } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import type { TerminalColors } from "@opentui/core"
-import { allThemes, hasTheme, getOpenCodeClassicTheme, getOpenCodeTheme, parseTheme, resolveTheme } from "../src/theme"
+import { RGBA, type TerminalColors } from "@opentui/core"
+import { resolveThemeDocument } from "@opencode/theme/tui"
+import {
+  allThemes,
+  hasTheme,
+  getOpenCodeClassicTheme,
+  getOpenCodeTheme,
+  getQcodeTheme,
+  parseTheme,
+  resolveTheme,
+} from "../src/theme"
 import { discoverThemes } from "../src/theme/discovery"
 import { configDirectories } from "../src/util/config-directories"
 import { terminalMode } from "../src/theme/system"
@@ -20,6 +29,20 @@ test("rejects unrecognized theme structures", () => {
 test("registers opencode as a native V2 theme", () => {
   expect(allThemes().opencode).toBe(getOpenCodeTheme())
   expect(parseTheme(getOpenCodeClassicTheme()).base).toBeDefined()
+})
+
+test("qcode uses an orange accent in dark and light modes", () => {
+  expect(allThemes().qcode).toBe(getQcodeTheme())
+  for (const [mode, accent] of [
+    ["dark", "#ff9d54"],
+    ["light", "#9c4819"],
+  ] as const) {
+    const theme = resolveThemeDocument(getQcodeTheme(), mode)
+    const orange = RGBA.fromHex(accent)
+    expect(theme.text.formfield.selected.equals(orange)).toBeTrue()
+    expect(theme.categorical[0]?.[400].equals(orange)).toBeTrue()
+    expect(theme.markdown.heading.equals(orange)).toBeTrue()
+  }
 })
 
 test("keeps the experimental opencode2 theme out of the global theme list", () => {
@@ -51,9 +74,7 @@ test("decodes native V2 themes lazily once", () => {
 })
 
 test("rejects invalid V2 themes when parsing", () => {
-  expect(() => parseTheme({ light: { categorical: [] } }, "invalid-v2")).toThrow(
-    "Invalid theme: invalid-v2",
-  )
+  expect(() => parseTheme({ light: { categorical: [] } }, "invalid-v2")).toThrow("Invalid theme: invalid-v2")
 })
 
 test("rejects invalid V1 themes when parsing", () => {
