@@ -1,3 +1,89 @@
+@keyframes home-wordmark-draw {
+  0% {
+    stroke-dashoffset: 1;
+    fill-opacity: 0;
+    stroke-opacity: 1;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    fill-opacity: 0;
+    stroke-opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill-opacity: 1;
+    stroke-opacity: 0;
+  }
+}
+
+[data-page="home"][data-site] [data-component="hero"] h1[data-component="home-wordmark"] {
+  width: min(100%, 32rem);
+  margin: 0 auto 1rem;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  path {
+    fill: currentColor;
+    stroke: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    path {
+      stroke: currentColor;
+      stroke-width: 1px;
+      stroke-dasharray: 1 1;
+      animation: home-wordmark-draw 1.7s ease-out both;
+    }
+  }
+}
+
+[data-page="home"][data-site] [data-component="home-subheading"] {
+  align-self: center;
+  text-align: center;
+}
+
+[data-page="home"][data-site] [data-component="home-topbar"] {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  min-height: 4.5rem;
+  padding-inline: var(--edge);
+  font-family: var(--font-mono);
+
+  > a,
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  svg {
+    display: block;
+    width: auto;
+    height: 1.75rem;
+    /* The q's outline reaches the viewBox edge; keep its outer stroke from being clipped. */
+    overflow: visible;
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+  }
+  nav a {
+    color: var(--text-weak);
+  }
+  nav a:hover,
+  nav a:focus-visible {
+    color: var(--text-strong);
+  }
+}
+
+[data-page="home"][data-site] [data-component="content"] {
+  margin-inline-start: 0;
+  padding: clamp(3rem, 6vw, 6rem) var(--edge) 0;
+}
+
 [data-page="home"] {
   /* Hero layout options. Sizes use the carousel's card width so the text can sit on the same grid. */
 
@@ -920,6 +1006,11 @@
     dt {
       color: var(--text-weak);
       text-box: trim-start cap alphabetic;
+      /* Labels share three columns on phones; a long word in any language (Russian
+         "Контрибьюторов", a German compound) wraps inside its own column instead of spilling into
+         the next one. */
+      hyphens: auto;
+      overflow-wrap: break-word;
     }
   }
 
@@ -2002,5 +2093,419 @@
     &[data-layout="above"] {
       padding-top: 2.5rem;
     }
+  }
+}
+
+/* Center the home page's content without changing its card controls or other pages. */
+[data-page="home"][data-site] [data-component="home-topbar"] {
+  justify-content: center;
+}
+
+[data-page="home"][data-site] [data-component="content"] {
+  width: min(100%, 84rem);
+  margin-inline: auto;
+}
+
+[data-page="home"][data-site] [data-component="block"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  text-align: center;
+}
+
+[data-page="home"][data-site] [data-component="block"] > [data-slot="body"] {
+  width: 100%;
+  max-width: 72rem;
+}
+
+[data-page="home"][data-site]
+  [data-component="block"]
+  :is([data-slot="lead"], [data-component="features"], [data-slot="copy"]) {
+  margin-inline: auto;
+}
+
+[data-page="home"][data-site] [data-component="products"] > [data-slot="track"] {
+  justify-content: safe center;
+}
+
+[data-page="home"][data-site] [data-component="home-install"],
+[data-page="home"][data-site] [data-component="home-providers"] {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding-block: 3rem;
+
+  h2 {
+    margin: 0 0 1.25rem;
+    font-size: var(--title-size);
+    font-family: var(--font-mono);
+  }
+}
+
+@font-face {
+  font-family: "OpenCode Logo";
+  src: url("../asset/fonts/opencodelogo.woff2") format("woff2");
+  font-display: swap;
+}
+
+[data-page="home"][data-site] [data-component="home-go"] {
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+  padding-block: 4rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+
+  [data-slot="eyebrow"] {
+    margin: 0 0 0.75rem;
+    color: var(--text-weak);
+    font-size: var(--fs-body);
+    text-transform: uppercase;
+  }
+  h2 {
+    margin: 0;
+    color: var(--text-strong);
+    font-family: "OpenCode Logo", var(--font-mono);
+    font-size: clamp(2rem, 7vw, var(--fs-display-max));
+    font-weight: 400;
+    letter-spacing: 10px;
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 0;
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+    text-align: start;
+    border-top: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, var(--provider-color, var(--text-strong)) 8%, var(--bg));
+        color: var(--provider-color, var(--text-strong));
+      }
+    }
+  }
+  [data-slot="mark"] {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: currentColor;
+    mask: var(--logo) center / contain no-repeat;
+  }
+  [data-slot="icon"] {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+[data-page="home"][data-site] [data-component="home-install"] {
+  width: 100%;
+  max-width: 84rem;
+
+  h2 {
+    text-align: center;
+    font-family: "OpenCode Logo", var(--font-mono);
+    font-size: clamp(2rem, 7vw, var(--fs-display-max));
+    font-weight: 400;
+    letter-spacing: 10px;
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+
+  [data-slot="row"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    width: 100%;
+    min-height: 5.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-strong);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  code {
+    overflow-wrap: anywhere;
+    font-family: "OpenCode Logo", var(--font-mono);
+    font-size: var(--fs-h1);
+  }
+  [data-slot="status"] {
+    flex: none;
+    font-family: "OpenCode Logo", var(--font-mono);
+    font-size: var(--fs-h1);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+}
+
+[data-page="home"][data-site] [data-component="home-providers"] {
+  width: 100%;
+  max-width: 84rem;
+  border-top: 1px solid var(--border);
+
+  h2 {
+    margin: 0;
+    color: var(--text-strong);
+    font-family: "OpenCode Logo", var(--font-mono);
+    font-size: clamp(2rem, 7vw, var(--fs-display-max));
+    font-weight: 400;
+    letter-spacing: 10px;
+    line-height: 1.1;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  p {
+    margin: 1.5rem 0 0;
+    color: var(--text-weak);
+  }
+  a {
+    color: var(--link);
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 0;
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    min-height: 3.5rem;
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, var(--provider-color, var(--text-strong)) 8%, var(--bg));
+        color: var(--provider-color, var(--text-strong));
+      }
+    }
+  }
+  [data-slot="mark"] {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    background: currentColor;
+    mask: var(--logo) center / contain no-repeat;
+  }
+}
+
+[data-page="home"][data-site] {
+  --gradient-yellow: color-mix(in srgb, var(--text-strong) 84%, light-dark(#b07800, #fbbc04));
+  --gradient-red: color-mix(in srgb, var(--text-strong) 84%, light-dark(#c5221f, #ea4335));
+  --gradient-blue: color-mix(in srgb, var(--text-strong) 84%, light-dark(#1a5fcb, #8ab4f8));
+  --gradient-green: color-mix(in srgb, var(--text-strong) 84%, light-dark(#137333, #81c995));
+}
+
+@media (forced-colors: none) {
+  [data-page="home"][data-site]
+    :is([data-component="home-go"], [data-component="home-providers"], [data-component="home-install"])
+    h2 {
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+    background: linear-gradient(
+      110deg,
+      var(--gradient-yellow),
+      var(--gradient-red),
+      var(--gradient-blue),
+      var(--gradient-green)
+    );
+    background-clip: text;
+    color: transparent;
+  }
+  [data-page="home"][data-site] [data-component="home-providers"] h2 {
+    background-image: linear-gradient(
+      110deg,
+      var(--gradient-blue),
+      var(--gradient-green),
+      var(--gradient-yellow),
+      var(--gradient-red)
+    );
+  }
+  [data-page="home"][data-site] [data-component="home-install"] h2 {
+    background-image: linear-gradient(
+      110deg,
+      var(--gradient-green),
+      var(--gradient-blue),
+      var(--gradient-red),
+      var(--gradient-yellow)
+    );
+  }
+}
+
+/* Brand colours apply only while pointing at a provider. */
+[data-page="home"][data-site] [data-provider="tencent"] {
+  --provider-color: light-dark(#245fc4, #8ab4f8);
+}
+[data-page="home"][data-site] [data-provider="meituan"] {
+  --provider-color: light-dark(#865600, #ffca56);
+}
+[data-page="home"][data-site] [data-provider="anthropic"] {
+  --provider-color: light-dark(#a54b30, #e0967c);
+}
+[data-page="home"][data-site] [data-provider="openai"] {
+  --provider-color: light-dark(#08795e, #56d3ad);
+}
+[data-page="home"][data-site] [data-provider="google"] {
+  --provider-color: light-dark(#245fc4, #8ab4f8);
+}
+[data-page="home"][data-site] [data-provider="xai"] {
+  --provider-color: var(--text-strong);
+}
+[data-page="home"][data-site] [data-provider="deepseek"] {
+  --provider-color: light-dark(#2859d5, #88aaff);
+}
+[data-page="home"][data-site] [data-provider="moonshotai"] {
+  --provider-color: var(--text-strong);
+}
+[data-page="home"][data-site] [data-provider="alibaba"] {
+  --provider-color: light-dark(#bd4200, #ff9a55);
+}
+[data-page="home"][data-site] [data-provider="zai"] {
+  --provider-color: light-dark(#2759c3, #91adff);
+}
+[data-page="home"][data-site] [data-provider="mistral"] {
+  --provider-color: light-dark(#a44700, #ffad50);
+}
+[data-page="home"][data-site] [data-provider="github-copilot"] {
+  --provider-color: light-dark(#24292f, #f0f6fc);
+}
+[data-page="home"][data-site] [data-provider="groq"] {
+  --provider-color: light-dark(#a5321d, #ff947e);
+}
+[data-page="home"][data-site] [data-provider="openrouter"] {
+  --provider-color: var(--text-strong);
+}
+[data-page="home"][data-site] [data-provider="amazon-bedrock"] {
+  --provider-color: light-dark(#a64b00, #ffae52);
+}
+[data-page="home"][data-site] [data-provider="azure"] {
+  --provider-color: light-dark(#0067b8, #70bfff);
+}
+[data-page="home"][data-site] [data-provider="google-vertex"] {
+  --provider-color: light-dark(#245fc4, #8ab4f8);
+}
+[data-page="home"][data-site] [data-provider="ollama"] {
+  --provider-color: var(--text-strong);
+}
+[data-page="home"][data-site] [data-provider="lmstudio"] {
+  --provider-color: light-dark(#3c56b9, #a0b1ff);
+}
+[data-page="home"][data-site] [data-provider="minimax"] {
+  --provider-color: light-dark(#ae2424, #ff8888);
+}
+[data-page="home"][data-site] [data-provider="xiaomi"] {
+  --provider-color: light-dark(#ba4100, #ff9b54);
+}
+[data-page="home"][data-site] [data-provider="stepfun"] {
+  --provider-color: light-dark(#3151b7, #9aaeff);
+}
+[data-page="home"][data-site] [data-provider="meta"] {
+  --provider-color: light-dark(#0866c6, #75b6ff);
+}
+[data-page="home"][data-site] [data-provider="nvidia"] {
+  --provider-color: light-dark(#4e7800, #9dcc50);
+}
+[data-page="home"][data-site] [data-provider="cerebras"] {
+  --provider-color: light-dark(#8b3320, #f29c7e);
+}
+[data-page="home"][data-site] [data-provider="fireworks-ai"] {
+  --provider-color: light-dark(#a33a1a, #ff9b70);
+}
+[data-page="home"][data-site] [data-provider="togetherai"] {
+  --provider-color: light-dark(#3756ae, #a2b5ff);
+}
+[data-page="home"][data-site] [data-provider="deepinfra"] {
+  --provider-color: light-dark(#3159aa, #9bb8ff);
+}
+[data-page="home"][data-site] [data-provider="huggingface"] {
+  --provider-color: light-dark(#865600, #ffca56);
+}
+[data-page="home"][data-site] [data-provider="perplexity"] {
+  --provider-color: light-dark(#087675, #70d4ce);
+}
+[data-page="home"][data-site] [data-provider="cohere"] {
+  --provider-color: light-dark(#a04430, #ef9b81);
+}
+[data-page="home"][data-site] [data-provider="vercel"] {
+  --provider-color: var(--text-strong);
+}
+[data-page="home"][data-site] [data-provider="cloudflare-workers-ai"] {
+  --provider-color: light-dark(#a74600, #ffad69);
+}
+[data-page="home"][data-site] [data-provider="gitlab"] {
+  --provider-color: light-dark(#b13913, #ff9d75);
+}
+[data-page="home"][data-site] [data-provider="baseten"] {
+  --provider-color: light-dark(#533fb5, #b6a7ff);
+}
+[data-page="home"][data-site] [data-provider="nebius"] {
+  --provider-color: light-dark(#5143ac, #b6a9ff);
+}
+[data-page="home"][data-site] [data-provider="scaleway"] {
+  --provider-color: light-dark(#5234aa, #bca6ff);
+}
+[data-page="home"][data-site] [data-provider="venice"] {
+  --provider-color: light-dark(#6942a2, #c9a8ff);
+}
+[data-page="home"][data-site] [data-provider="inception"] {
+  --provider-color: light-dark(#3156af, #9bb4ff);
+}
+[data-page="home"][data-site] [data-provider="morph"] {
+  --provider-color: light-dark(#7746a3, #d0aaff);
+}
+
+/* A small lift gives the page an entrance without holding its content back. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-page="home"][data-site]
+    :is([data-component="hero"], [data-component="home-install"], [data-component="home-providers"]) {
+    animation: home-arrive 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform-origin: center top;
+  }
+}
+
+@keyframes home-arrive {
+  from {
+    opacity: 0.75;
+    transform: perspective(1000px) translateY(14px) rotateX(3deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1000px) translateY(0) rotateX(0);
   }
 }
