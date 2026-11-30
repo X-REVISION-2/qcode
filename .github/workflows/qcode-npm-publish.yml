@@ -6,10 +6,30 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: qcode-npm-publish
+  cancel-in-progress: false
+
 jobs:
-  build:
+  version:
     if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Select an available version
+        id: resolve
+        run: echo "version=$(node packaging/qcode/version.mjs --resolve)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
     uses: ./.github/workflows/qcode-npm-build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     needs: build
