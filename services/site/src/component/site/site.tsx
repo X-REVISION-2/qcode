@@ -27,7 +27,6 @@ import logoLight from "../../asset/brand/opencode-logo-light.svg"
 import logoDark from "../../asset/brand/opencode-logo-dark.svg"
 import wordmarkLight from "../../asset/brand/opencode-wordmark-light.svg"
 import wordmarkDark from "../../asset/brand/opencode-wordmark-dark.svg"
-import { LanguagePicker } from "~/component/language-picker"
 import { LanguageSheet } from "~/component/language-sheet"
 import { useI18n } from "~/context/i18n"
 import type { Key } from "~/i18n"
@@ -281,8 +280,8 @@ export function Site(props: {
   // The letters bar's body: the full label after its highlight ("Like letters?"), or the whole label
   // in a language where it doesn't start with it.
   const lettersBody = () => {
-    const label = i18n.t("footer.wordmark.fontLabel")
-    const highlight = i18n.t("footer.wordmark.font")
+    const label = "Like letters? Check out the OpenCode font"
+    const highlight = "Like letters?"
     return label.startsWith(highlight) ? label.slice(highlight.length).trim() : label
   }
   // Whether the whole open bar is on screen (the page is scrolled to its end), so it fills the bottom
@@ -395,7 +394,7 @@ export function Site(props: {
   }
 
   // Follows the locale, so a client-side language switch relabels the nav and footer.
-  const links = createMemo(() => siteLinks(i18n.t, language.route))
+  const links = createMemo(() => siteLinks(i18n.t, language.route, language.consoleRoute))
   // Every known item renders, in the saved list's order (Design mode shows the hidden ones, dimmed);
   // the shown ones are numbered and take the number keys. The items stay the same objects while the
   // list changes, so a reorder moves them in place.
@@ -908,7 +907,7 @@ export function Site(props: {
     <div
       data-component="asset-menu"
       role="menu"
-      aria-label={i18n.t("nav.context.brandAssets")}
+      aria-label={"Brand assets"}
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
@@ -950,8 +949,8 @@ export function Site(props: {
             </b>
           </span>
         </span>
-        <span data-slot="name">{i18n.t("legal.brand")}</span>
-        <span data-slot="meta">{i18n.t("site.logoMenu.page")}</span>
+        <span data-slot="name">{"Brand"}</span>
+        <span data-slot="meta">{"Page"}</span>
       </A>
       <a role="menuitem" href={brandAssets} download="opencode-brand-assets.zip" style={{ "--i": 5 }}>
         <span data-slot="thumb" data-kind="zip" aria-hidden="true">
@@ -960,7 +959,7 @@ export function Site(props: {
             <span>ZIP</span>
           </span>
         </span>
-        <span data-slot="name">{i18n.t("nav.context.brandAssets")}</span>
+        <span data-slot="name">{"Brand assets"}</span>
         <span data-slot="meta">ZIP</span>
       </a>
     </div>
@@ -974,7 +973,7 @@ export function Site(props: {
             data-component="logo-menu"
             data-slot="menu"
             role="menu"
-            aria-label={i18n.t("nav.context.brandAssets")}
+            aria-label={"Brand assets"}
             style={{
               left: `${position().x}px`,
               top: `${position().y}px`,
@@ -1004,15 +1003,15 @@ export function Site(props: {
             </For>
             <A role="menuitem" href={language.route("/brand")}>
               <MenuIcon name="brand" />
-              {i18n.t("legal.brand")}
+              {"Brand"}
             </A>
             <A role="menuitem" href={language.route("/press")}>
               <MenuIcon name="press" />
-              {i18n.t("site.footer.press")}
+              {"Press"}
             </A>
             <a role="menuitem" href={brandAssets} download="opencode-brand-assets.zip">
               <MenuIcon name="press" />
-              {i18n.t("site.logoMenu.zip")}
+              {"Brand assets ZIP"}
             </a>
           </div>
         </Show>
@@ -1030,8 +1029,8 @@ export function Site(props: {
       data-slot="logo"
       data-variant={logoVariant()}
       data-design="logoScale logoMenu logoMenuItem logoMenuHover pressIcon"
-      aria-label={i18n.t("nav.logoHome")}
-      title={i18n.t("nav.logoHome")}
+      aria-label={"OpenCode Home"}
+      title={"OpenCode Home"}
       data-nav-logo={siteSettings.logoMenu === "fan" ? "" : undefined}
       aria-haspopup={siteSettings.logoMenu === "fan" ? "menu" : undefined}
       aria-expanded={siteSettings.logoMenu === "fan" ? "false" : undefined}
@@ -1068,7 +1067,7 @@ export function Site(props: {
         data-variant="cycle"
         data-design="themeSwitcherStyle"
         role="group"
-        aria-label={i18n.t("site.theme.andView")}
+        aria-label={"Theme and view"}
       >
         <ThemeCycle theme={theme()} onChange={chooseTheme} />
         {/* Bare pages (the font page) have no Markdown version, so they show only the theme. */}
@@ -1078,7 +1077,7 @@ export function Site(props: {
             fallback={
               <button
                 type="button"
-                aria-label={markdown() ? i18n.t("site.view.person") : i18n.t("site.view.markdown")}
+                aria-label={markdown() ? "View this page as a person" : "View this page as Markdown"}
                 aria-pressed={markdown() ? "true" : "false"}
                 data-funnel={markdown() ? "markdown-view:off" : "markdown-view:on"}
                 onPointerEnter={prefetchMarkdown}
@@ -1096,7 +1095,7 @@ export function Site(props: {
               // A real link to the page's Markdown, so middle-click and "Open in new tab" still work.
               <a
                 href={href()}
-                aria-label={markdown() ? i18n.t("site.view.person") : i18n.t("site.view.markdown")}
+                aria-label={markdown() ? "View this page as a person" : "View this page as Markdown"}
                 data-active={markdown() ? "" : undefined}
                 data-funnel={markdown() ? "markdown-view:off" : "markdown-view:on"}
                 onPointerEnter={prefetchMarkdown}
@@ -1152,16 +1151,16 @@ export function Site(props: {
             fallback={
               <>
                 <span data-slot="sr-only">
-                  {i18n.t("site.status.prefix")}
+                  {"Status: "}
                   {i18n.t(statusHeadline[current()])}
                 </span>
-                <span aria-hidden="true">{i18n.t("site.footer.status")}</span>
+                <span aria-hidden="true">{"Status"}</span>
               </>
             }
           >
-            <span data-slot="sr-only">{i18n.t("site.status.prefix")}</span>
+            <span data-slot="sr-only">{"Status: "}</span>
             <span data-design-copy="footer.status.ok">
-              {designCopy("footer.status.ok", i18n.t("site.status.operational"))}
+              {designCopy("footer.status.ok", "Normal")}
             </span>
           </Show>
         </span>
@@ -1298,7 +1297,7 @@ export function Site(props: {
           content?.focus()
         }}
       >
-        {i18n.t("site.skipToContent")}
+        {"Skip to content"}
       </a>
       {/* The announcement's "banner" style, above everything on every page (site-banner.tsx). */}
       {SiteBanner && (
@@ -1321,8 +1320,17 @@ export function Site(props: {
           {githubLink("corner")}
         </header>
       </Show>
+      <Show when={props.page === "home" && !props.bare}>
+        <header data-component="home-topbar">
+          <A href="/" aria-label="qcode home"><LogoIcon /></A>
+          <nav aria-label="Primary">
+            <a href="/docs/">Docs</a>
+            <A href="/product">Product</A>
+          </nav>
+        </header>
+      </Show>
       {/* Small screens: the logo and a menu button replace the sidebar. */}
-      <Show when={!props.bare}>
+      <Show when={!props.bare && props.page !== "home"}>
         <header data-component="topbar">
           {logoLink("topbar")}
           {githubLink("topbar")}
@@ -1346,10 +1354,10 @@ export function Site(props: {
       <div data-slot="frame" inert={menu()}>
         {/* The site's banner beside the content. With a page nav (docs) it shows beside the phone
             bar on small screens too, so it is a sidebar there rather than a second banner. */}
-        <Show when={!props.bare}>
+        <Show when={!props.bare && props.page !== "home"}>
           <Dynamic
             component={props.nav ? "aside" : "header"}
-            aria-label={props.nav ? i18n.t("site.landmark.navigation") : undefined}
+            aria-label={props.nav ? "Navigation" : undefined}
             data-component="sidebar"
             data-section-nav={props.nav ? "" : undefined}
           >
@@ -1367,7 +1375,7 @@ export function Site(props: {
                     aria-controls="section-nav"
                     onClick={() => setSectionNav(!sectionNav())}
                   >
-                    <span>{props.navLabel ?? i18n.t("site.menu")}</span>
+                    <span>{props.navLabel ?? "Menu"}</span>
                     <Chevron />
                   </button>
                   <div
@@ -1389,7 +1397,7 @@ export function Site(props: {
                 data-away={navAway() ? "" : undefined}
                 // Faded out, it leaves the tab order and the accessibility tree too.
                 inert={navAway()}
-                aria-label={i18n.t("site.landmark.primary")}
+                aria-label={"Primary"}
                 ref={sidebarNav}
               >
                 <ul ref={sortableNav} data-sortable={designMode() ? "" : undefined}>
@@ -1404,7 +1412,7 @@ export function Site(props: {
           </Dynamic>
         </Show>
         {/* After the nav in reading order; fixed in the top-right corner (site.css). */}
-        <Show when={!props.bare}>{githubLink("corner")}</Show>
+        <Show when={!props.bare && props.page !== "home"}>{githubLink("corner")}</Show>
 
         <main data-component="content" id="content" tabIndex={-1} ref={content} data-enter={enter ? "" : undefined}>
           <div data-slot="page" ref={page}>
@@ -1429,7 +1437,7 @@ export function Site(props: {
 
         {/* After the content, so it is read and tabbed to in the order it shows (grid-area places it). */}
         <Show when={props.aside}>
-          <aside data-component="aside" aria-label={i18n.t("site.landmark.page")}>
+          <aside data-component="aside" aria-label={"Page"}>
             {props.aside}
           </aside>
         </Show>
@@ -1446,7 +1454,7 @@ export function Site(props: {
             the copyright and controls to a bar beneath them. */}
           <Show when={siteSettings.footerLayout === "list"}>
             <div data-slot="secondary">
-              <nav data-component="secondary-nav" aria-label={i18n.t("site.landmark.secondary")} ref={footerNav}>
+              <nav data-component="secondary-nav" aria-label={"Secondary"} ref={footerNav}>
                 <ul>
                   <For each={secondary()}>
                     {(item) => (
@@ -1468,10 +1476,6 @@ export function Site(props: {
                       </li>
                     )}
                   </For>
-                  <li data-slot="language">
-                    <Bracket />
-                    <LanguagePicker />
-                  </li>
                   <li>{statusLink()}</li>
                 </ul>
               </nav>
@@ -1484,7 +1488,7 @@ export function Site(props: {
           </Show>
           <div data-slot="main">
             <Show when={siteSettings.footerLayout === "columns"}>
-              <nav data-component="footer-columns" aria-label={i18n.t("site.landmark.footer")}>
+              <nav data-component="footer-columns" aria-label={"Footer"}>
                 <For each={links().columns}>
                   {(column) => (
                     <div data-slot="column">
@@ -1518,7 +1522,6 @@ export function Site(props: {
                 {copyright()}
                 <div data-slot="bar-controls">
                   {statusLink()}
-                  <LanguagePicker align="right" />
                   <Show when={siteSettings.themeSwitcher === "on"}>{themeControls()}</Show>
                 </div>
               </div>
@@ -1551,9 +1554,9 @@ export function Site(props: {
           >
             <div data-slot="clip">
               <div data-slot="slide">
-                <a href={language.route("/font")} aria-label={i18n.t("footer.wordmark.fontLabel")}>
+                <a href={language.route("/font")} aria-label={"Like letters? Check out the OpenCode font"}>
                   <span data-slot="highlight" aria-hidden="true">
-                    {i18n.t("footer.wordmark.font")}
+                    {"Like letters?"}
                   </span>{" "}
                   <span data-slot="body" aria-hidden="true">
                     {lettersBody()}
@@ -1704,7 +1707,7 @@ function ThemeToggle(props: { theme: (typeof themes)[number]; onChange: (theme: 
       data-component="theme-toggle"
       data-design="themeSwitcherStyle"
       role="group"
-      aria-label={i18n.t("site.theme.label")}
+      aria-label={"Theme"}
     >
       <For each={themes}>
         {(item) => (
