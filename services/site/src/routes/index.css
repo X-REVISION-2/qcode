@@ -2255,6 +2255,7 @@
     flex: none;
     font-family: "OpenCode Logo", var(--font-mono);
     font-size: var(--fs-h1);
+    letter-spacing: 0.1em;
   }
   button:focus-visible {
     outline: 2px solid var(--link);
