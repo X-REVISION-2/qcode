@@ -1,6 +1,6 @@
 # qcode
 
-qcode is an AI coding agent built on [OpenCode](https://github.com/anomalyco/opencode). The npm CLI requires Node.js 18 or newer. It targets Windows and glibc-based Linux on x64 and ARM64, macOS 27 on Apple silicon, and macOS 26 on supported Intel Macs.
+qcode is an AI coding agent built on [OpenCode](https://github.com/anomalyco/opencode). The npm CLI requires Node.js 18 or newer. It targets Windows and glibc-based Linux on x64 and ARM64, macOS 26 and 27 on Apple silicon, and macOS 26 on supported Intel Macs.
 
 Install with `npm install --global @xr2/qcode` or `npx @xr2/qcode@latest install`, then run `qcode` in your project directory. For one-off use, run `npx @xr2/qcode@latest`. Manage qcode updates and removal with npm.
 

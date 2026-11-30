@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: xcode-27, target: darwin-arm64 }
+          - { runner: macos-26, target: darwin-arm64 }
           - { runner: macos-26-intel, target: darwin-x64 }
           - { runner: ubuntu-24.04, target: linux-x64 }
           - { runner: ubuntu-24.04-arm, target: linux-arm64 }
