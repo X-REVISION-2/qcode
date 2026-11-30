@@ -1,7 +1,6 @@
 import { joinSentences, rich, sentenceGap } from "~/i18n/rich"
 import "./index.css"
 import "~/component/site/hero-title.css"
-import { rollsByCharacter, titleCells } from "~/component/site/hero-title"
 import { Title, Meta } from "@solidjs/meta"
 import {
   createEffect,
@@ -21,6 +20,7 @@ import {
 import { ConsoleField } from "~/component/site/console-field"
 import { ChevronRight, ExternalArrow } from "~/component/site/icons"
 import { LogoWall } from "~/component/site/logo-wall"
+import { Logo, LogoIcon } from "~/component/site/marks"
 import { revealMotion, washStartTime, washStep } from "~/component/site/reveal"
 import { createWash } from "~/component/site/use-wash"
 import { OpenSourceFork } from "~/component/site/open-source-fork"
@@ -34,7 +34,8 @@ import {
   useDevicePlatform,
 } from "~/component/site/products"
 import ProductsArrows from "~/component/site/products-arrows"
-import { ProviderLogos } from "~/component/site/provider-logos"
+import { ProviderLogo } from "~/component/site/provider-logos"
+import { providerLogo, providerMarks } from "~/lib/providers"
 import { PhoneFeatures } from "~/component/site/phone-features"
 import { byos } from "~/lib/byos"
 import { localize, useArea } from "~/i18n/content"
@@ -51,7 +52,7 @@ import { ogImage } from "~/lib/og"
 import { JsonLd, organizationData, softwareData, websiteData } from "~/component/structured-data"
 import { Rich } from "~/component/site/rich-text"
 import { homeOrderDefaultCss, homeOrderScript, homeOrderStyleId, useHomeOrder } from "~/component/site/home-order"
-import { designCopy, designEditing } from "~/component/site/design-copy"
+import { designCopy } from "~/component/site/design-copy"
 import type { CopyId } from "~/component/site/design-mode"
 import type { RichText } from "~/lib/markdown"
 import { Site, siteSettings } from "~/component/site/site"
@@ -68,11 +69,7 @@ import { inlineKey } from "~/lib/direction"
 import { copyOnClick } from "~/lib/clipboard"
 import { spinReel } from "~/component/site/slot-stat"
 
-// Settings › Hero text and Stats pick these in development; production shows the static title and
-// the slot stats, so the rolling chunk isn't built.
-const HeroTitle = import.meta.env.DEV
-  ? lazy(() => import("~/component/site/rolling").then((module) => ({ default: module.HeroTitle })))
-  : () => undefined
+// Stats animation is a development setting.
 const RollingStat = import.meta.env.DEV
   ? lazy(() => import("~/component/site/rolling").then((module) => ({ default: module.RollingStat })))
   : () => undefined
@@ -80,11 +77,65 @@ const RollingStat = import.meta.env.DEV
 // Settings rows are a development tool (component/site/settings-panel.tsx), left out of production.
 const PageSettings = import.meta.env.DEV ? lazy(() => import("~/component/site/page-settings")) : () => undefined
 
+// The Go model list is documented in docs/content/console/api/opcodego.mdx.
+const goModels = [
+  "Kimi K3",
+  "Kimi K3.1 Pro",
+  "Qwen3.8 Max",
+  "Grok 4.7",
+  "Step 5 Preview",
+  "Qwen4 Max",
+  "Gemini 4 Argon",
+  "GLM-5.2",
+  "Kimi K2.7 Code",
+  "DeepSeek V4 Pro",
+  "Hy4 preview",
+  "GPT-5.6 Luna",
+  "GLM-5.3",
+  "Hy4",
+  "MiniMax-M3",
+  "MiMo-V2.6-Pro",
+  "Claude Haiku 5.5",
+  "MiniMax M3.1 Flash",
+  "GPT-6 Luna",
+  "Hy3",
+  "Qwen3.7 Plus",
+  "Qwen3.8 Flash",
+  "GLM-5.3-Flash",
+  "LongCat 2.5",
+  "MiMo-V2.6-Flash",
+  "DeepSeek V4.1 Flash 1017",
+  "Muse Spark 1.2 Contributor",
+  "Muse Spark 1.3 Contributor",
+  "Beam Free",
+  "HungerG Free",
+  "Hy4 flash Free",
+  "Iceman Contributor Free",
+]
+
+const goModelProviders: Record<string, string> = {
+  Kimi: "moonshotai",
+  Qwen: "alibaba",
+  Grok: "xai",
+  Step: "stepfun",
+  Gemini: "google",
+  GLM: "zai",
+  DeepSeek: "deepseek",
+  Hy: "tencent",
+  GPT: "openai",
+  MiniMax: "minimax",
+  MiMo: "xiaomi",
+  Claude: "anthropic",
+  LongCat: "meituan",
+  Muse: "meta",
+}
+
 export default function Home() {
   const i18n = useI18n()
   const language = useLanguage()
   const markdown = useMarkdown("/", (context, pages) => pages.homeMarkdown(context))
   useHomeOrder()
+  const [copiedInstall, setCopiedInstall] = createSignal(false)
   const [statsVisible, setStatsVisible] = createSignal(false)
   // Live repo numbers (lib/github.ts), streamed in under the config's numbers.
   const repo = pageData(() => repoStats())
@@ -101,10 +152,8 @@ export default function Home() {
   // the tagline and hero subtitle it already has in its language.
   const description = () =>
     i18n.translated("home.meta.description")
-      ? i18n.t("home.meta.description")
-      : joinSentences([i18n.t("app.meta.description"), ...content().hero.subtitle])
-  const title = () => designCopy("home.hero.title", content().hero.title)
-  const subtitleParts = () => designCopy("home.hero.subtitle", content().hero.subtitle.join("\n")).split("\n")
+      ? "OpenCode is the open source coding agent that works where you do. Connect AI models from 200+ providers, including Claude, GPT and Gemini, or start free."
+      : joinSentences(["OpenCode - The open source coding agent.", ...content().hero.subtitle])
 
   // The open source numbers start as they approach the window (a fifth of a window early), so they
   // are already spinning when they come into view; the avatars' wash follows once the wall itself
@@ -237,281 +286,79 @@ export default function Home() {
       {import.meta.env.DEV && <Announcement />}
       <section
         data-component="hero"
+        data-no-carousel
         data-section="hero"
         data-design="hero heroTitleSize heroText heroInstall homeAnnouncement"
         data-variant={heroVariant()}
         data-title-size={siteSettings.heroTitleSize}
-        style={{ "--title-chars": titleCells(title()) }}
       >
-        <Show
-          when={siteSettings.heroText !== "static" && rollsByCharacter(title()) && !designEditing("home.hero.title")}
-          fallback={<h1 data-design-copy="home.hero.title">{title()}</h1>}
+        <h1 data-component="home-wordmark" aria-label="qcode">
+          <Logo />
+        </h1>
+        <p data-component="home-subheading">Built on OpenCode</p>
+      </section>
+
+      <section data-component="home-install" data-section="install" aria-labelledby="home-install-title">
+        <h2 id="home-install-title">Install qcode</h2>
+        <button
+          type="button"
+          data-slot="row"
+          data-funnel-copy="terminal"
+          data-funnel-method="npx"
+          onClick={() =>
+            void navigator.clipboard.writeText("npx @xr2/qcode@latest install").then(() => {
+              setCopiedInstall(true)
+              setTimeout(() => setCopiedInstall(false), 1500)
+            })
+          }
         >
-          <Suspense fallback={<h1 data-design-copy="home.hero.title">{title()}</h1>}>
-            <HeroTitle text={title()} mode={siteSettings.heroText === "flap" ? "flap" : "roll"} />
-          </Suspense>
-        </Show>
-        <p
-          data-design-copy="home.hero.subtitle"
-          data-design="subtitleWidth"
-          data-width={siteSettings.subtitleWidth.charAt(0)}
-        >
-          {/* Two inline spans so Design mode keeps the copy's two parts; the text wraps naturally. */}
-          <span>{subtitleParts()[0]}</span>
-          {sentenceGap(subtitleParts()[0])}
-          <span>{subtitleParts()[1] ?? ""}</span>
+          <code data-slot="command">npx @xr2/qcode@latest install</code>
+          <span data-slot="status" aria-live="polite">
+            {copiedInstall() ? "Copied" : "COPY"}
+          </span>
+        </button>
+      </section>
+
+      <section data-component="home-providers" data-section="providers" aria-labelledby="home-providers-title">
+        <div data-slot="heading">
+          <h2 id="home-providers-title">Supported providers</h2>
+        </div>
+        <ul>
+          <For each={providerMarks}>
+            {(provider) => (
+              <li data-provider={provider.id}>
+                <ProviderLogo provider={provider} decorative />
+                <span>{provider.name}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+        <p>
+          Connect a provider from the model catalog or add your own.{" "}
+          <a href="/docs/providers">See the provider guide</a>
         </p>
-        {/* Every Hero install option renders; the site root's data-hero-install (set before first
-            paint for a saved value) shows the chosen one, so nothing appears or goes after load.
-            Production renders only the default's (script/fold-settings.ts). */}
-        <Show when={import.meta.env.DEV || siteSettings.heroInstall === "line"}>
-          <HeroInstall mode="line" />
-        </Show>
-        <Show when={import.meta.env.DEV || siteSettings.heroInstall === "tabs"}>
-          <HeroInstall mode="tabs" />
-        </Show>
       </section>
-
-      {/* The carousel's frame until the carousel itself has streamed in (products.tsx), on the
-          development server: production renders the page in one piece (src/static/render.tsx). */}
-      {import.meta.env.DEV && <ProductCarouselSkeleton />}
-
-      <Show when={siteSettings.logoWall !== "off"}>
-        <Show when={siteSettings.logoLayout === "section"} fallback={logoWall()}>
-          {/* The logo row as a home section: its label is the section title. */}
-          <section data-component="block" data-section="logos" data-design="logoWall logoLayout logoDividers">
-            <h2
-              data-slot="label"
-              data-design-copy={siteSettings.logoWall === "companies" ? "home.logos.label" : undefined}
-            >
-              {logoLabel()}
-            </h2>
-            <div data-slot="body">{logoWall()}</div>
-          </section>
-        </Show>
-      </Show>
-
-      <ProductCarousel
-        header={
-          <Show
-            when={
-              import.meta.env.DEV ||
-              siteSettings.heroInstall === "above carousel" ||
-              siteSettings.heroInstall === "agent only"
-            }
-          >
-            <InstallRow />
-          </Show>
-        }
-        // A mouse wheel can't scroll the cards sideways, so a fine pointer gets arrows.
-        arrows={<ProductsArrows track="products-track" />}
-      />
-      {/* Before first paint: where the carousel's cards (or its skeleton's) start on the page, so on
-          phones a card runs down to the bottom of the small viewport (products.css) and never past
-          it. Again on resize. */}
-      <script innerHTML={cardTopScript} />
-
-      <section
-        data-component="block"
-        data-section="what"
-        data-phone-features={siteSettings.phoneFeatures}
-        data-design="phoneFeatures whatColumns whatCopyColumns spacer spacerLength spacerCount spacerStartDash spacerStartGap spacerCurve ditherHeight ditherOrientation ditherDirection ditherLength ditherPixel ditherPattern ditherDensity ditherOpacity ditherCurve ditherLine"
-        data-columns={siteSettings.whatColumns.charAt(0)}
-        data-copy-columns={copyColumnsAttribute(siteSettings.whatCopyColumns, siteSettings.whatColumns)}
-      >
-        <h2 data-slot="label">{content().what.title}</h2>
-        <div data-slot="body">
-          <p data-slot="lead">
-            {/* The sentence before the docs link is editable in Design mode; the link always ends it. */}
-            <span data-design-copy="home.what.lead">
-              {designCopy("home.what.lead", String(content().what.lead[0]).trim())}
-            </span>
-            {sentenceGap(designCopy("home.what.lead", String(content().what.lead[0]).trim()))}
-            <Rich value={content().what.lead.slice(1)} />
-          </p>
-          <Show when={import.meta.env.DEV || siteSettings.providerLogos !== "none"}>
-            <ProviderLogos />
-          </Show>
-          <ul id="home-features" data-component="features">
-            <For each={content().what.features}>
-              {(feature) => (
-                <li>
-                  <a href={feature.href}>
-                    <strong>
-                      <Show when={"copy" in feature && feature.copy} fallback={feature.title}>
-                        {(copy) => (
-                          <span data-design-copy={`home.feature.${copy()}.title`}>
-                            {copy() === "anyDevice"
-                              ? designCopy("home.feature.anyDevice.title", feature.title)
-                              : feature.title}
-                          </span>
-                        )}
-                      </Show>
-                      <ExternalArrow />
-                    </strong>
-                    <Show when={"copy" in feature && feature.copy} fallback={<span>{feature.body}</span>}>
-                      {(copy) => (
-                        <span data-design-copy={`home.feature.${copy()}.body`}>
-                          {designCopy(`home.feature.${copy()}.body`, feature.body)}
-                        </span>
-                      )}
-                    </Show>
-                  </a>
+      <section data-component="home-go" data-section="go" aria-labelledby="home-go-title">
+        <p data-slot="eyebrow">works with</p>
+        <h2 id="home-go-title">opencode go</h2>
+        <ul aria-label="OpenCode Go models">
+          <For each={goModels}>
+            {(model) => {
+              const provider = Object.entries(goModelProviders).find(([prefix]) => model.startsWith(prefix))?.[1]
+              return (
+                <li data-provider={provider}>
+                  {provider ? (
+                    <span data-slot="mark" aria-hidden="true" style={{ "--logo": `url(${providerLogo(provider)})` }} />
+                  ) : (
+                    <LogoIcon />
+                  )}
+                  <span>{model}</span>
                 </li>
-              )}
-            </For>
-          </ul>
-          <PhoneFeatures
-            listID="home-features"
-            features={content().what.features.map((feature) => ({
-              href: feature.href,
-              title:
-                "copy" in feature && feature.copy === "anyDevice"
-                  ? designCopy("home.feature.anyDevice.title", feature.title)
-                  : feature.title,
-              body:
-                "copy" in feature && feature.copy
-                  ? designCopy(`home.feature.${feature.copy}.body`, feature.body)
-                  : feature.body,
-            }))}
-          />
-        </div>
+              )
+            }}
+          </For>
+        </ul>
       </section>
-
-      <GetStarted />
-
-      <BringYourOwnSubs />
-
-      <Show when={siteSettings.toolsSection === "on"}>
-        <section
-          data-component="block"
-          data-section="tools"
-          data-design="toolsColumns toolsCopyColumns spacer spacerLength spacerCount spacerStartDash spacerStartGap spacerCurve ditherHeight ditherOrientation ditherDirection ditherLength ditherPixel ditherPattern ditherDensity ditherOpacity ditherCurve ditherLine"
-          data-columns={siteSettings.toolsColumns.charAt(0)}
-          data-copy-columns={copyColumnsAttribute(siteSettings.toolsCopyColumns, siteSettings.toolsColumns)}
-        >
-          <h2 data-slot="label">{content().tools.title}</h2>
-          <div data-slot="body">
-            <p data-slot="lead" data-design-copy="home.tools.lead">
-              <Rich value={richCopy("home.tools.lead", content().tools.lead, content().copyLinks)} />
-            </p>
-            <ToolGrid items={content().tools.items} />
-          </div>
-        </section>
-      </Show>
-
-      <section
-        data-component="block"
-        data-section="openSource"
-        data-oss-variant={siteSettings.ossVariant}
-        data-design="openSourceColumns openSourceCopyColumns ossProof ossVariant spacer spacerLength spacerCount spacerStartDash spacerStartGap spacerCurve ditherHeight ditherOrientation ditherDirection ditherLength ditherPixel ditherPattern ditherDensity ditherOpacity ditherCurve ditherLine"
-        data-columns={siteSettings.openSourceColumns.charAt(0)}
-        data-copy-columns={copyColumnsAttribute(siteSettings.openSourceCopyColumns, siteSettings.openSourceColumns)}
-      >
-        <h2 data-slot="label">{content().openSource.title}</h2>
-        <div data-slot="body">
-          {/* The page's own lead is HTML (bold numbers); a Design mode option is plain text. */}
-          <Show
-            when={
-              designCopy("home.openSource.lead", stripTags(content().openSource.lead)) !==
-              stripTags(content().openSource.lead)
-            }
-            fallback={
-              <p data-slot="lead" data-design-copy="home.openSource.lead" innerHTML={content().openSource.lead} />
-            }
-          >
-            <p data-slot="lead" data-design-copy="home.openSource.lead">
-              {designCopy("home.openSource.lead", stripTags(content().openSource.lead))}
-            </p>
-          </Show>
-          <Suspense
-            fallback={
-              <>
-                {openSourceStats()}
-                <Show when={siteSettings.ossProof === "stats"}>
-                  <OpenSourceProof layout="stats" pending start={openSourceStart()} />
-                </Show>
-              </>
-            }
-          >
-            {openSourceStats(repo())}
-            <Show when={siteSettings.ossProof === "stats"}>
-              <OpenSourceProof layout="stats" stats={repo()} start={openSourceStart()} />
-            </Show>
-          </Suspense>
-        </div>
-        <Show when={import.meta.env.DEV || siteSettings.ossVariant === "fork"}>
-          <OpenSourceFork />
-        </Show>
-      </section>
-
-      <Show when={siteSettings.ossProof === "section"}>
-        <section
-          data-component="block"
-          data-section="openSourceProof"
-          data-design="openSourceColumns spacer spacerLength spacerCount spacerStartDash spacerStartGap spacerCurve ditherHeight ditherOrientation ditherDirection ditherLength ditherPixel ditherPattern ditherDensity ditherOpacity ditherCurve ditherLine"
-          data-columns={siteSettings.openSourceColumns.charAt(0)}
-        >
-          <h2 data-slot="label">{i18n.t("home.openSource.builtInTheOpen")}</h2>
-          <div data-slot="body">
-            <Suspense fallback={<OpenSourceProof layout="section" pending />}>
-              <OpenSourceProof layout="section" stats={repo()} />
-            </Suspense>
-          </div>
-        </section>
-      </Show>
-
-      <section
-        data-component="block"
-        data-section="console"
-        data-design="consoleSection consoleHeight consoleColumns consoleCopyColumns consoleLabel consoleLayout"
-        data-columns={siteSettings.consoleColumns.charAt(0)}
-        data-copy-columns={copyColumnsAttribute(siteSettings.consoleCopyColumns, siteSettings.consoleColumns)}
-        data-console={consoleSection()}
-        data-console-height={siteSettings.consoleHeight}
-        data-console-label={siteSettings.consoleLayout === "block" ? "left" : siteSettings.consoleLabel}
-        data-console-layout={siteSettings.consoleLayout}
-        style={{ "--clearing-strength": siteSettings.consoleClearing / 100 }}
-      >
-        {/* Shown instead of the eyebrow when Console label is "left"; both render so the setting
-            only switches an attribute. */}
-        <h2 data-slot="label">{content().console.title}</h2>
-        <Show when={consoleSection() === "slim"}>
-          <div data-slot="slim">
-            <ConsoleField dot={1} />
-            <h3>{content().console.slimHeadline}</h3>
-            <div data-slot="actions">
-              <a href={content().console.sales.href} data-component="site-button" data-variant="neutral">
-                {content().console.sales.text}
-              </a>
-              <a href={content().console.cta.href} rel="external" data-component="site-button">
-                {content().console.cta.text}
-              </a>
-            </div>
-          </div>
-        </Show>
-        <div data-slot="console">
-          <ConsoleField dot={consoleSection() === "inline" ? 1 : 2} />
-          <div data-slot="copy">
-            <h2 data-slot="eyebrow">{content().console.title}</h2>
-            <h3>{content().console.headline}</h3>
-            <p>{content().console.body}</p>
-            <div data-slot="actions">
-              <a href={content().console.cta.href} rel="external" data-component="site-button">
-                {content().console.cta.text}
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <Show when={consoleSection() === "corner"}>
-        <ConsoleWidget
-          title={content().console.title}
-          headline={content().console.headline}
-          cta={content().console.cta}
-        />
-      </Show>
     </Site>
   )
 }
@@ -541,7 +388,7 @@ function Announcement() {
       data-component="announcement"
       data-style={siteSettings.announcementStyle}
       data-design="homeAnnouncement announcementStyle"
-      aria-label={i18n.t("site.announcement.aside")}
+      aria-label={"New in OpenCode"}
     >
       <div data-slot="clip">
         {/* Both styles render; data-style (set before first paint for a saved value) shows one.
@@ -554,7 +401,7 @@ function Announcement() {
           }
         >
           <p data-slot="line">
-            <span data-slot="new">{i18n.t("home.banner.badge")}</span>{" "}
+            <span data-slot="new">{"New"}</span>{" "}
             <span data-design-copy="home.announcement">
               <Show when={item()} fallback={message()}>
                 {(entry) => (
@@ -569,7 +416,7 @@ function Announcement() {
         </Show>
         <Show when={import.meta.env.DEV || siteSettings.announcementStyle === "bar"}>
           <div data-slot="bar">
-            <span data-slot="badge">{i18n.t("home.banner.badge")}</span>
+            <span data-slot="badge">{"New"}</span>
             <p data-design-copy="home.announcement">
               <Show when={item()} fallback={message()}>
                 {(entry) => (
@@ -634,7 +481,7 @@ function HeroInstall(props: { mode: "line" | "tabs" }) {
   return (
     <div data-component="hero-install" data-mode={props.mode}>
       <Show when={tabs()}>
-        <div data-slot="tabs" role="tablist" aria-label={i18n.t("site.action.installMethod")}>
+        <div data-slot="tabs" role="tablist" aria-label={"Install method"}>
           <For each={installs}>
             {(item, index) => (
               <button
@@ -661,12 +508,12 @@ function HeroInstall(props: { mode: "line" | "tabs" }) {
       >
         <code>{installs[selected()].command}</code>
         <button type="button" data-slot="copy" aria-live="polite" onClick={copy}>
-          {copied() ? i18n.t("site.action.copied") : i18n.t("site.action.copy")}
+          {copied() ? "Copied" : "Copy"}
         </button>
       </div>
       <Show when={props.mode === "line"}>
         <a href={language.route("/product")} data-slot="more">
-          {i18n.t("home.install.more")}
+          {"More ways to install"}
         </a>
       </Show>
     </div>
@@ -686,8 +533,8 @@ function InstallRow() {
   const [promptCopied, setPromptCopied] = createSignal(false)
   // The "segmented" layout's toggle: what the one row copies.
   const [target, setTarget] = createSignal<"terminal" | "agent">("terminal")
-  const label = () => designCopy("home.install.agent", i18n.t("home.install.agent"))
-  const agentName = () => i18n.t("home.install.agentLabel")
+  const label = () => designCopy("home.install.agent", "Install via agent")
+  const agentName = () => "Copy a prompt that tells your coding agent to install OpenCode"
   let timer: ReturnType<typeof setTimeout> | undefined
   let promptTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => {
@@ -718,7 +565,7 @@ function InstallRow() {
         >
           {props.text ?? label()}
         </span>
-        <span data-active={promptCopied() ? "" : undefined}>{i18n.t("site.action.copied")}</span>
+        <span data-active={promptCopied() ? "" : undefined}>{"Copied"}</span>
       </span>
       <Show when={promptCopied()} fallback={<CopyIcon />}>
         <CheckIcon />
@@ -733,16 +580,16 @@ function InstallRow() {
       data-style={siteSettings.installRowStyle}
       data-design="heroInstall installRowStyle"
     >
-      <div data-slot="segmented" role="group" aria-label={i18n.t("home.install.target")}>
+      <div data-slot="segmented" role="group" aria-label={"What to copy"}>
         <button
           type="button"
           aria-pressed={target() === "terminal" ? "true" : "false"}
           onClick={() => setTarget("terminal")}
         >
-          {i18n.t("home.install.terminal")}
+          {"Terminal"}
         </button>
         <button type="button" aria-pressed={target() === "agent" ? "true" : "false"} onClick={() => setTarget("agent")}>
-          {i18n.t("home.install.agentTab")}
+          {"Agent"}
         </button>
       </div>
       <button type="button" data-slot="ghost" aria-label={agentName()} onClick={copyPrompt}>
@@ -752,7 +599,7 @@ function InstallRow() {
         type="button"
         data-slot="install"
         data-copied={(agent() ? promptCopied() : copied()) ? "" : undefined}
-        aria-label={agent() ? agentName() : i18n.t("home.install.copyCommand", { command: installs[0].command })}
+        aria-label={agent() ? agentName() : `Copy the install command, ${String(installs[0].command ?? "{{command}}")}`}
         onClick={() => (agent() ? copyPrompt() : copyCommand())}
       >
         <code data-slot="text">{agent() ? agentPrompt : installs[0].command}</code>
@@ -768,7 +615,7 @@ function InstallRow() {
       <button
         type="button"
         data-slot="agent-icon"
-        data-tip={i18n.t("home.install.agentTip")}
+        data-tip={"Copy a prompt for your agent"}
         data-copied={promptCopied() ? "" : undefined}
         aria-label={agentName()}
         onClick={copyPrompt}
@@ -778,15 +625,15 @@ function InstallRow() {
         </Show>
       </button>
       <span data-slot="or" aria-hidden="true">
-        {i18n.t("home.install.or")}
+        {"or"}
       </span>
       <button type="button" data-slot="agent-link" aria-label={agentName()} onClick={copyPrompt}>
         <Action />
       </button>
       <p data-slot="agent-note">
-        {i18n.t("home.install.agentNote")}{" "}
+        {"Coding agents can install it too."}{" "}
         <button type="button" data-slot="agent-link" aria-label={agentName()} onClick={copyPrompt}>
-          <Action text={i18n.t("home.install.copyPrompt")} />
+          <Action text={"Copy the install prompt"} />
         </button>
       </p>
       <button
@@ -800,7 +647,7 @@ function InstallRow() {
         <Action />
       </button>
       <span data-slot="sr-only" aria-live="polite">
-        {copied() || promptCopied() ? i18n.t("site.action.copied") : ""}
+        {copied() || promptCopied() ? "Copied" : ""}
       </span>
     </div>
   )
@@ -1023,7 +870,7 @@ function GetStarted() {
                       </Match>
                       <Match when={index() === 1}>
                         <a href={content().links.free} data-slot="more">
-                          {i18n.t("home.getStarted.freeModels")}
+                          {"Free models"}
                           <ChevronRight />
                         </a>
                       </Match>
@@ -1047,11 +894,11 @@ function GetStarted() {
             <li>
               <a href={content().links.download}>
                 <span data-slot="rung">
-                  {i18n.t("home.getStarted.free")}
-                  <span data-slot="marker">{i18n.t("home.getStarted.mostPeople")}</span>
+                  {"Free"}
+                  <span data-slot="marker">{"Most people start here"}</span>
                 </span>
                 <span data-slot="detail">
-                  {i18n.t("home.getStarted.freeDetail", { model: content().freeModels[0] })}
+                  {`${String(content().freeModels[0] ?? "{{model}}")} and other free models`}
                 </span>
                 <span data-slot="price">$0</span>
                 <ChevronRight />
@@ -1059,7 +906,7 @@ function GetStarted() {
             </li>
             <li>
               <a href={content().links.subs}>
-                <span data-slot="rung">{i18n.t("home.getStarted.yours")}</span>
+                <span data-slot="rung">{"Your subscription"}</span>
                 <span data-slot="detail">
                   <span data-slot="logos" aria-hidden="true">
                     <For each={content().subscriptions}>
@@ -1073,14 +920,14 @@ function GetStarted() {
                   </span>
                   ChatGPT, Copilot
                 </span>
-                <span data-slot="price">{i18n.t("home.getStarted.yourPlan")}</span>
+                <span data-slot="price">{"Your plan"}</span>
                 <ChevronRight />
               </a>
             </li>
             <li>
               <a href={content().links.go}>
                 <span data-slot="rung">OpenCode Go</span>
-                <span data-slot="detail">{i18n.t("home.getStarted.goDetail")}</span>
+                <span data-slot="detail">{"Go or Go Plus, per month"}</span>
                 <span data-slot="price">$10 / $40</span>
                 <ChevronRight />
               </a>
@@ -1105,13 +952,13 @@ function GetStarted() {
               <button
                 type="button"
                 data-slot="copy"
-                aria-label={i18n.t("home.install.copyCommand", { command: installs[0].command })}
+                aria-label={`Copy the install command, ${String(installs[0].command ?? "{{command}}")}`}
                 onClick={copy}
               >
                 <Show when={copied()} fallback={<CopyIcon />}>
                   <CheckIcon />
                 </Show>
-                <span aria-live="polite">{copied() ? i18n.t("site.action.copied") : i18n.t("site.action.copy")}</span>
+                <span aria-live="polite">{copied() ? "Copied" : "Copy"}</span>
               </button>
               <pre>
                 <code>
@@ -1145,28 +992,23 @@ function GetStarted() {
 
         {/* "cards": two cells in the tools grid's borders. */}
         <Show when={import.meta.env.DEV || siteSettings.getStartedStyle === "cards"}>
-          <ul
-            data-component="tools"
-            data-slot="cards"
-            data-grid={siteSettings.toolGrid}
-            aria-label={i18n.t("home.getStarted.waysToStart")}
-          >
+          <ul data-component="tools" data-slot="cards" data-grid={siteSettings.toolGrid} aria-label={"Ways to start"}>
             <li>
               <a href={content().links.download}>
                 <h3>
-                  {i18n.t("home.getStarted.startFree")}
+                  {"Start free"}
                   <ChevronRight />
                 </h3>
-                <p>{i18n.t("home.getStarted.startFreeBody")}</p>
+                <p>{"Download OpenCode and use the free models. No account needed."}</p>
               </a>
             </li>
             <li>
               <a href={content().links.go}>
                 <h3>
-                  {i18n.t("home.getStarted.goFurther")}
+                  {"Go further"}
                   <ChevronRight />
                 </h3>
-                <p>{i18n.t("home.getStarted.goFurtherBody")}</p>
+                <p>{"Your own subscription, or OpenCode Go ($10/month) and Go Plus ($40/month)."}</p>
               </a>
             </li>
           </ul>
@@ -1190,7 +1032,7 @@ function BringYourOwnSubs() {
   const subs = createMemo(() => localize(language.locale(), "byos", byos))
   const [tab, setTab] = createSignal<"yours" | "ours">("yours")
   const yours = () => <ToolGrid items={subs().yours.items} label={subs().yours.label} iconTiles />
-  const providers = () => <ToolGrid items={subs().providers} label={i18n.t("home.byos.providersLabel")} iconTiles />
+  const providers = () => <ToolGrid items={subs().providers} label={"Model providers in OpenCode's plans"} iconTiles />
   const goHref = () => language.consoleRoute(subs().plansHref)
   const select = (next: "yours" | "ours", focus?: boolean) => {
     setTab(next)
@@ -1254,7 +1096,7 @@ function BringYourOwnSubs() {
         {/* "tabs": one side at a time, in /brand's badge tabs. */}
         <Show when={import.meta.env.DEV || siteSettings.subsStyle === "tabs"}>
           <div data-slot="tabs">
-            <div data-slot="tab-list" role="tablist" aria-label={i18n.t("site.nav.subscriptions")}>
+            <div data-slot="tab-list" role="tablist" aria-label={"Subscriptions"}>
               <For each={["yours", "ours"] as const}>
                 {(id) => (
                   <button
@@ -1362,7 +1204,7 @@ function ToolGrid(props: {
       data-animation={motion()?.animation}
       style={motion()?.vars}
       ref={grid}
-      aria-label={props.label ?? i18n.t("home.tools.label")}
+      aria-label={props.label ?? "Services with MCP servers"}
     >
       <For each={props.items}>
         {(tool, index) => {

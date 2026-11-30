@@ -1,6 +1,6 @@
 import { createEffect, createUniqueId, For, onCleanup, onMount, Show } from "solid-js"
 import { useI18n } from "~/context/i18n-context"
-import { letters, SLOT, wordmark, wordmarkTiming } from "./wordmark"
+import { letters, logoPaths, SLOT, wordmark, wordmarkTiming } from "./wordmark"
 
 /**
  * The footer wordmark: outlined letters with a light diagonal hatch, like a technical drawing.
@@ -10,11 +10,10 @@ import { letters, SLOT, wordmark, wordmarkTiming } from "./wordmark"
  * top left corner while its hatch wipes in from there, each node fading in as the outline passes
  * it; "hatch only" starts from the drawn outlines. Reduced motion shows the mark.
  *
- * On phones the word stacks in two lines, "open" over "code" (CSS only, so it is stacked from the
- * server's markup).
+ * The word stays on one line at every screen width.
  *
  * With `play`, the letters are a reorderable list: drag one sideways (or pick it up with Space and
- * move it with the arrow keys, and up and down between the lines on phones) and the others slide
+ * move it with the arrow keys) and the others slide
  * aside, each into a letter slot. A move that
  * settles reports through `onOrder` whether the word is out of order (the footer then shows a line
  * about the font) and turns the whole mark blue. The letter under the pointer, in focus or in hand
@@ -26,7 +25,7 @@ export function Wordmark(props: {
   entrance?: "draw" | "hatch only" | "off"
   speed?: number
   play?: boolean
-  /** Called with whether the letters are out of their "opencode" order, once each move settles. */
+  /** Called with whether the letters are out of their "qcode" order, once each move settles. */
   onOrder?: (reordered: boolean) => void
 }) {
   let svg!: SVGSVGElement
@@ -68,7 +67,7 @@ export function Wordmark(props: {
   return (
     <>
       <svg
-        viewBox="0 0 234 42"
+        viewBox="0 0 144 42"
         preserveAspectRatio="xMinYMin meet"
         data-slot="face"
         style={{
@@ -80,7 +79,7 @@ export function Wordmark(props: {
         }}
         data-play={props.play ? "" : undefined}
         role={props.play ? "listbox" : "img"}
-        aria-label={props.play ? i18n.t("footer.wordmark.letters") : i18n.t("footer.wordmark.name")}
+        aria-label="QCode"
         aria-describedby={props.play ? instructions : undefined}
         aria-orientation={props.play ? "horizontal" : undefined}
         ref={svg}
@@ -115,7 +114,7 @@ export function Wordmark(props: {
                 data-letter={index()}
                 style={{ "--slot": index(), "--home": index(), "--i": index() }}
                 role={props.play ? "option" : undefined}
-                aria-roledescription={props.play ? i18n.t("footer.wordmark.roleLetter") : undefined}
+                aria-roledescription={props.play ? "draggable letter" : undefined}
                 aria-label={
                   props.play
                     ? i18n.t("footer.wordmark.option", {
@@ -156,7 +155,7 @@ export function Wordmark(props: {
       </svg>
       <Show when={props.play}>
         <span data-slot="sr-only" id={instructions}>
-          {i18n.t("footer.wordmark.instructions")}
+          {"Drag a letter to move it. With the keyboard, press Space to pick up a letter, the arrow keys to move it and Space to drop it, or Alt and an arrow key to move it at once."}
         </span>
         <span data-slot="sr-only" role="status" />
       </Show>
@@ -166,32 +165,18 @@ export function Wordmark(props: {
 
 export function LogoIcon() {
   return (
-    <svg data-slot="icon" width="24" height="30" viewBox="0 0 240 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M180 240H60V120H180V240Z" data-slot="inner" />
-      <path d="M180 60H60V240H180V60ZM240 300H0V0H240V300Z" data-slot="code" />
+    <svg data-slot="icon" width="24" height="42" viewBox="0 0 73.8462 128.571" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d={logoPaths[0]} vector-effect="non-scaling-stroke" />
     </svg>
   )
 }
 
+// The updated mark uses the original drawing coordinates, shared by the header and docs footer.
+
 export function Logo() {
   return (
-    <svg width="117" height="21" viewBox="0 0 234 42" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M18 30H6V18H18V30Z" data-slot="inner" />
-      <path d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z" data-slot="open" />
-      <path d="M48 30H36V18H48V30Z" data-slot="inner" />
-      <path d="M36 30H48V12H36V30ZM54 36H36V42H30V6H54V36Z" data-slot="open" />
-      <path d="M84 24V30H66V24H84Z" data-slot="inner" />
-      <path d="M84 24H66V30H84V36H60V6H84V24ZM66 18H78V12H66V18Z" data-slot="open" />
-      <path d="M108 36H96V18H108V36Z" data-slot="inner" />
-      <path d="M108 12H96V36H90V6H108V12ZM114 36H108V12H114V36Z" data-slot="open" />
-      <path d="M144 30H126V18H144V30Z" data-slot="inner" />
-      <path d="M144 12H126V30H144V36H120V6H144V12Z" data-slot="code" />
-      <path d="M168 30H156V18H168V30Z" data-slot="inner" />
-      <path d="M168 12H156V30H168V12ZM174 36H150V6H174V36Z" data-slot="code" />
-      <path d="M198 30H186V18H198V30Z" data-slot="inner" />
-      <path d="M198 12H186V30H198V12ZM204 36H180V6H198V0H204V36Z" data-slot="code" />
-      <path d="M234 24V30H216V24H234Z" data-slot="inner" />
-      <path d="M216 12V18H228V12H216ZM234 24H216V30H234V36H210V6H234V24Z" data-slot="code" />
+    <svg width="117" height="34" viewBox="0 0 443 129" fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <For each={logoPaths}>{(path, index) => <path d={path} transform={index() ? "translate(-277 0)" : undefined} vector-effect="non-scaling-stroke" pathLength="1" />}</For>
     </svg>
   )
 }
