@@ -48,14 +48,9 @@ describe("docs routes", () => {
     expect(route("/docs/api.md")).toEqual({ type: "missing" })
   })
 
-  test("serve the latest docs' other languages under the site's prefix", () => {
-    for (const path of ["/zh/docs", "/zh/docs/", "/zh/docs/index"])
-      expect(route(path)).toEqual(page("index", false, "zh"))
-    expect(route("/zh/docs/config/")).toEqual(page("config", false, "zh"))
-    expect(route("/ar/docs/")).toEqual(page("index", false, "ar"))
-    expect(route("/zh/docs/config.md")).toEqual(page("config", true, "zh"))
-    expect(route("/zh/docs/config/", "text/markdown")).toEqual(page("config", true, "zh"))
-    expect(route("/zh/docs/api/")).toEqual({ type: "redirect", location: "/zh/docs/api", status: 307 })
+  test("redirect translated docs URLs to their English equivalents", () => {
+    for (const path of ["/zh/docs/", "/zh/docs/config/", "/ar/docs/", "/zh/docs/config.md", "/zh/docs/api/"])
+      expect(route(path)).toEqual({ type: "redirect", location: path.replace(/^\/(zh|ar)/, ""), status: 301 })
   })
 
   test("send English's prefixed address to the unprefixed one", () => {
@@ -73,11 +68,9 @@ describe("docs routes", () => {
     expect(route("/docs/ide/?ref=app")).toEqual({ type: "redirect", location: "/v1/docs/ide/?ref=app", status: 302 })
   })
 
-  test("send a missing page in a language to the V1 docs in that language", () => {
-    expect(route("/zh/docs/ide")).toEqual({ type: "redirect", location: "/v1/docs/zh-cn/ide", status: 302 })
-    expect(route("/zht/docs/ide/")).toEqual({ type: "redirect", location: "/v1/docs/zh-tw/ide/", status: 302 })
-    expect(route("/uk/docs/ide")).toEqual({ type: "redirect", location: "/v1/docs/ide", status: 302 })
-    expect(route("/zh/docs/nope.md")).toEqual({ type: "redirect", location: "/v1/docs/zh-cn/nope.md", status: 302 })
+  test("redirect missing translated pages to the English docs first", () => {
+    expect(route("/zh/docs/ide")).toEqual({ type: "redirect", location: "/docs/ide", status: 301 })
+    expect(route("/zht/docs/ide/")).toEqual({ type: "redirect", location: "/docs/ide/", status: 301 })
   })
 
   test("move pages that moved, in the page's language too", () => {
@@ -91,16 +84,14 @@ describe("docs routes", () => {
     expect(route("/docs/rules/")).toEqual({ type: "redirect", location: "/docs/instructions/", status: 301 })
     expect(route("/docs/sdk")).toEqual({ type: "redirect", location: "/docs/build/sdk/", status: 301 })
     expect(route("/docs/server/")).toEqual({ type: "redirect", location: "/docs/api", status: 301 })
-    expect(route("/zh/docs/go")).toEqual({ type: "redirect", location: "/zh/docs/console/go/", status: 301 })
+    expect(route("/zh/docs/go")).toEqual({ type: "redirect", location: "/docs/go", status: 301 })
   })
 
   test("leave the docs' own files to the assets, never to the V1 docs", () => {
     for (const path of ["/docs/_build/old.css", "/docs/pagefind/pagefind.js", "/docs/assets/x.png", "/docs/llms.txt"])
       expect(route(path)).toEqual({ type: "file", set: latestDocs, path: path.slice("/docs".length) })
     expect(route("/zh/docs/pagefind/pagefind.js")).toEqual({
-      type: "file",
-      set: latestDocs,
-      path: "/pagefind/pagefind.js",
+      type: "redirect", location: "/docs/pagefind/pagefind.js", status: 301,
     })
   })
 
@@ -125,11 +116,11 @@ describe("V1 docs routes", () => {
   test("serve V1 pages at /v1/docs, in English and in their languages, with their Markdown twins", () => {
     for (const path of ["/v1/docs", "/v1/docs/"]) expect(route(path)).toEqual(v1("index"))
     expect(route("/v1/docs/ide/")).toEqual(v1("ide"))
-    expect(route("/v1/docs/ja/")).toEqual(v1("ja"))
-    expect(route("/v1/docs/ja/config")).toEqual(v1("ja/config"))
-    expect(route("/v1/docs/ja/policies/")).toEqual(v1("ja/policies"))
+    moved("/v1/docs/ja/", "/v1/docs/")
+    moved("/v1/docs/ja/config", "/v1/docs/config")
+    moved("/v1/docs/ja/policies/", "/v1/docs/policies/")
     expect(route("/v1/docs.md")).toEqual(v1("index", true))
-    expect(route("/v1/docs/ja.md")).toEqual(v1("ja", true))
+    moved("/v1/docs/ja.md", "/v1/docs/index.md")
     expect(route("/v1/docs/config/", "text/markdown")).toEqual(v1("config", true))
     expect(route("/v1/docs/llms.txt")).toEqual({ type: "file", set: v1Docs, path: "/llms.txt" })
   })
@@ -145,13 +136,13 @@ describe("V1 docs routes", () => {
 
   test("send Go and Zen, share links and the schemas where they live", () => {
     moved("/v1/docs/go", "/docs/console/go/")
-    moved("/v1/docs/ja/zen/", "/docs/console/models/")
+    moved("/v1/docs/ja/zen/", "/v1/docs/zen/")
     moved("/v1/docs/s/abc123", "https://opncd.ai/share/abc123")
     moved("/v1/docs/config.json", "/config.json")
   })
 
   test("answer a missing V1 page with a 404, never another redirect", () => {
-    for (const path of ["/v1/docs/nope/", "/v1/docs/ja/nope", "/v1/docs/api"])
+    for (const path of ["/v1/docs/nope/", "/v1/docs/api"])
       expect(route(path)).toEqual({ type: "missing" })
   })
 

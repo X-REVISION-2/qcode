@@ -50,18 +50,9 @@ import type { Session } from "@opencode/schema/session"
 import { isRecord } from "@opencode/util/record"
 import { codecFor } from "../tool/runtime.js"
 import { McpStdio } from "./stdio.js"
-import { McpTarget } from "./target.js"
 import { EventStreamRejectedError, EventStreamTerminatedError, reopen } from "./event-stream.js"
-import { ConnectError, NeedsAuthError, SessionExpiredError, SkillMismatchError } from "./errors.js"
 
-export {
-  ConnectError,
-  EventStreamRejectedError,
-  EventStreamTerminatedError,
-  NeedsAuthError,
-  SessionExpiredError,
-  SkillMismatchError,
-}
+export { EventStreamRejectedError, EventStreamTerminatedError }
 
 const DEFAULT_STARTUP_TIMEOUT = 30_000
 const DEFAULT_CATALOG_TIMEOUT = 30_000
@@ -200,6 +191,27 @@ export interface Tool {
   readonly _meta?: Record<string, unknown>
 }
 
+export class NeedsAuthError extends Schema.TaggedError<NeedsAuthError>()("MCP.NeedsAuthError", {
+  server: Schema.String,
+  message: Schema.String,
+}) {}
+
+export class ConnectError extends Schema.TaggedError<ConnectError>()("MCP.ConnectError", {
+  server: Schema.String,
+  message: Schema.String,
+  /** The server was reached but refused or broke the handshake, so different connect options might succeed. */
+  answered: Schema.optional(Schema.Boolean),
+}) {}
+
+/** A legacy Streamable HTTP server no longer recognizes this connection's session; the lifecycle reconnects. */
+export class SessionExpiredError extends Schema.TaggedError<SessionExpiredError>()("MCP.SessionExpiredError", {
+  server: Schema.String,
+}) {
+  override get message() {
+    return `MCP server session expired: ${this.server}`
+  }
+}
+
 export type CallToolContent =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "media"; readonly data: string; readonly mimeType: string; readonly uri?: string }
@@ -308,6 +320,13 @@ export interface Events {
   }) => Stream.Stream<EventMessage, Error>
 }
 
+/** A skill file the server served doesn't match its entry: not listed, or a different size, digest or frontmatter. */
+export class SkillMismatchError extends Schema.TaggedError<SkillMismatchError>()("McpClient.SkillMismatchError", {
+  uri: Schema.String,
+  check: Schema.Literals(["unlisted", "size", "digest", "frontmatter"]),
+  message: Schema.String,
+}) {}
+
 /** Experimental: MCP Skills is a beta extension; may change without compatibility guarantees. */
 export interface Skills {
   /** Every valid skill the server lists (`skills/list`); invalid entries are logged and skipped. No file is read. */
@@ -331,7 +350,7 @@ export interface Attached {
 
 export interface ConnectOptions {
   readonly server: string
-  readonly target: McpTarget.Target | Attached
+  readonly config: typeof ConfigMCP.Server.Type | Attached
   /** Resolves a relative stdio `cwd` and is the default one, and is the root `roots/list` answers with. */
   readonly directory: string
   /** Remote only. A 401 the provider cannot recover from ends in UnauthorizedError → needs_auth. */
@@ -353,13 +372,13 @@ export interface ConnectOptions {
  */
 export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
   const server = options.server
-  const target = options.target
+  const config = options.config
   const elicitation = options.elicitation
   // The SDK takes list-changed handlers at construction, but consumers register after connect. On a
   // modern connection the SDK opens the subscriptions/listen stream behind these itself.
   const timeout: (typeof ConfigMCP.Server.Type)["timeout"] =
-    target.type === "attached" ? { execution: ATTACHED_EXECUTION_TIMEOUT } : target.config.timeout
-  const protocol = target.type === "attached" ? (target.protocol ?? "legacy") : (target.config.protocol ?? "auto")
+    config.type === "attached" ? { execution: ATTACHED_EXECUTION_TIMEOUT } : config.timeout
+  const protocol = config.protocol ?? (config.type === "attached" ? "legacy" : "auto")
   const changed = { tools: () => {}, prompts: () => {}, resources: () => {} }
   const listChanged = (key: keyof typeof changed) => ({
     autoRefresh: false,
@@ -538,18 +557,18 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
   }
 
   const exit = yield* Effect.gen(function* () {
-    if (target.type === "attached") return yield* initialize(target.transport, protocol)
-    if (target.type === "local") {
-      const command = target.command
+    if (config.type === "attached") return yield* initialize(config.transport, protocol)
+    if (config.type === "local") {
+      const [command, ...args] = config.command
       const spawn = (protocol: ConfigMCP.Protocol) =>
         McpStdio.make({
           server,
           command,
-          args: target.args,
-          cwd: McpStdio.resolveCwd(options.directory, target.config.cwd),
+          args,
+          cwd: McpStdio.resolveCwd(options.directory, config.cwd),
           environment: {
             ...(command === "opencode" ? { BUN_BE_BUN: "1" } : {}),
-            ...target.config.environment,
+            ...config.environment,
           },
         }).pipe(Effect.flatMap((transport) => initialize(transport, protocol)))
       // Some legacy servers exit on the auto probe's unknown request (Python SDK 1.3 does), so respawn for initialize.
@@ -567,10 +586,14 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
     }
     const { McpOAuth } = yield* Effect.promise(() => import("./oauth.js"))
     const fetch = yield* McpOAuth.loggedFetch({ server, directory: options.directory })
-    const dialed = McpTarget.dialUrl(target.url, target.config.codemode)
+    // Servers that bundle their own Code Mode (Cloudflare and others) expose raw tools when asked
+    // with ?codemode=false, which is what our Code Mode wants. The configured URL stays the OAuth identity.
+    const url = new URL(config.url)
+    const addedCodemode = config.codemode !== false && !url.searchParams.has("codemode") && !rejectsUnknownQuery(url)
+    if (addedCodemode) url.searchParams.set("codemode", "false")
     const open = Effect.fnUntraced(function* (url: URL, protocol: ConfigMCP.Protocol, startup?: number) {
       session.transport = new StreamableHTTPClientTransport(url, {
-        requestInit: target.config.headers ? { headers: target.config.headers } : undefined,
+        requestInit: config.headers ? { headers: config.headers } : undefined,
         authProvider: options.authProvider,
         fetch,
       })
@@ -598,12 +621,12 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
 
     return yield* retrying(
       "MCP connect",
-      negotiate(dialed ?? target.url).pipe(
+      negotiate(url).pipe(
         Effect.catch((error) => {
-          if (!dialed || !(error instanceof SdkHttpError) || (error.status !== 400 && error.status !== 404))
+          if (!addedCodemode || !(error instanceof SdkHttpError) || (error.status !== 400 && error.status !== 404))
             return Effect.fail(error)
           // Servers that reject unknown query params get one retry at the configured URL.
-          return negotiate(target.url)
+          return negotiate(new URL(config.url))
         }),
       ),
       deadline,
@@ -1066,6 +1089,17 @@ function repeats(error: unknown): boolean {
     isTransient(error) ||
     PlatformError.isPlatformError(error)
   )
+}
+
+// These servers reject any unknown query parameter and have no Code Mode of their own, so adding
+// ?codemode=false only costs a failed request before the retry at the configured URL.
+function rejectsUnknownQuery(url: URL) {
+  // Google Workspace MCP (gmailmcp, drivemcp, calendarmcp, ...) returns 404.
+  if (url.hostname.endsWith(".googleapis.com")) return true
+  // Zoho MCP gateways (zohomcp.com, zohomcp.eu, ...) return 400.
+  if (/(^|\.)zohomcp\.[a-z.]+$/.test(url.hostname)) return true
+  // Loopback servers run on this machine (Figma Desktop's Dev Mode MCP returns 404), so they are not hosted Code Mode servers.
+  return url.hostname === "localhost" || url.hostname === "[::1]" || /^127(\.\d+){3}$/.test(url.hostname)
 }
 
 // Legacy sends the plain initialize handshake with no discover probe.

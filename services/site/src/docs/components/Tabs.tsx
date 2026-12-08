@@ -14,7 +14,7 @@ export function Tabs(props: { id: string; tabs: string; children?: JSX.Element }
     return (
       <CodeTabs
         id={props.id}
-        label={i18n.t("docs.codeExamples")}
+        label={"Code examples"}
         tabs={tabs.map((tab) => ({ label: tab.label, code: tab.code! }))}
       />
     )

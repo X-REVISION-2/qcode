@@ -19,5 +19,20 @@ export const Resource = new Proxy({} as Resources, {
 })
 
 export function assets(): AssetsBinding | undefined {
-  return undefined
+  if (process.env.NODE_ENV !== "production") return undefined
+  return {
+    async fetch(request) {
+      const { readFile } = await import("node:fs/promises")
+      const path = await import("node:path")
+      const pathname = decodeURIComponent(new URL(request.url).pathname)
+      const relative = pathname.replace(/^\/+/, "")
+      if (relative.split("/").includes("..")) return new Response("Not found", { status: 404 })
+      const file = path.resolve(process.cwd(), ".output/public", relative)
+      const target = pathname.endsWith(".md") || pathname.endsWith(".txt") ? file : path.join(file, "index.html")
+      const body = await readFile(target).catch(() => undefined)
+      if (!body) return new Response("Not found", { status: 404 })
+      const type = pathname.endsWith(".md") ? "text/markdown" : pathname.endsWith(".txt") ? "text/plain" : "text/html"
+      return new Response(body, { headers: { "Content-Type": `${type}; charset=utf-8` } })
+    },
+  }
 }

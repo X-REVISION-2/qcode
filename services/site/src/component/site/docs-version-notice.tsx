@@ -16,14 +16,14 @@ export function DocsVersionNotice(props: { latest: string; onLatest?: () => void
       data-variant={siteSettings.docsVersionNotice}
       data-design="docsVersionNotice"
       data-placement={props.placement}
-      aria-label={i18n.t("docs.version.label")}
+      aria-label={"Docs version"}
     >
       <span data-slot="badge">V1</span>
       <Show when={props.placement}>
-        <span data-slot="short">{i18n.t("docs.version.v1Docs")}</span>
+        <span data-slot="short">{"V1 docs"}</span>
       </Show>
       <p>
-        <span data-slot="sentence">{i18n.t("docs.version.notice")}</span>{" "}
+        <span data-slot="sentence">{"You're viewing a previous version of the docs."}</span>{" "}
         <a
           href={props.latest}
           onClick={(event) => {
@@ -32,7 +32,7 @@ export function DocsVersionNotice(props: { latest: string; onLatest?: () => void
             props.onLatest()
           }}
         >
-          {i18n.t("docs.version.switchToLatest")}
+          {"Switch to latest"}
           <Show when={props.placement}>
             <LinkChevron />
           </Show>

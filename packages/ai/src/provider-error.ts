@@ -91,6 +91,8 @@ export const isRetryable = (error: AIError) => error.isRetryable
 // OpenCode Zen reports account caps as typed 429/402 errors that are not throttles.
 const QUOTA_CODES = new Set([
   "insufficient_quota",
+  "usage_limit_reached",
+  "usage_limit_exceeded",
   "usage_not_included",
   "billing_error",
   "gousagelimiterror",

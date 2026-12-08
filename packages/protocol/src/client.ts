@@ -102,6 +102,7 @@ export const deprecatedClientPaths = new Set([
   "session.stats",
   "session.wait",
   "usage.limits",
+  "usage.mistral",
   "voice.models",
   "voice.session",
 ])

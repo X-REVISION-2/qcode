@@ -1105,7 +1105,7 @@ export default function VoiceMode() {
         >
           <canvas ref={orbCanvas} aria-hidden="true" />
           <span id="voice-orb-hint" data-slot="sr-only">
-            {i18n.t("site.voice.endHint")}
+            {"Press Esc to end voice mode."}
           </span>
           {/* Idle and paused: the voice icon, always shown. Listening or speaking: pause on hover or focus. */}
           <svg data-slot="orb-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

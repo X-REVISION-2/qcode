@@ -7,6 +7,7 @@ import { NativeArch } from "../../script/native-arch"
 import { DESKTOP_NATIVE_ENGLISH } from "@opencode/app/i18n/desktop-native"
 import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
 import { previewBinding, verifyPreviewBinding } from "./script/preview-binding"
+import { qcodeReleaseIdentity } from "./src/main/identity"
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -60,7 +61,7 @@ function linuxExecutableName(appId: string): string {
   return appId.replace(/\.desktop$/, "")
 }
 
-const getBase = (appId: string): Configuration => {
+const getBase = (appId: string) => {
   const target = getCurrentCli()
   const binding = previewBinding(target.os, target.cpu)
   const desktopName = `${appId}.desktop`
@@ -229,7 +230,7 @@ const getBase = (appId: string): Configuration => {
       },
       target: ["AppImage", "deb", "rpm"],
     },
-  }
+  } satisfies Configuration
 }
 
 export function getConfig() {
@@ -298,4 +299,37 @@ export function getConfig() {
   }
 }
 
-export default getConfig()
+function getQcodeConfig(): Configuration {
+  const appId = qcodeReleaseIdentity.appID
+  const base = getBase(appId)
+  const signing = process.env.QCODE_DESKTOP_SIGN === "1"
+  const name = "qcode-desktop"
+
+  return {
+    ...base,
+    appId,
+    productName: qcodeReleaseIdentity.appName,
+    artifactName: "qcode-desktop-${version}-${os}-${arch}.${ext}",
+    directories: { ...base.directories, output: "../../dist/qcode-desktop" },
+    extraMetadata: {
+      ...base.extraMetadata,
+      name,
+      description: "A local-first AI coding agent built on OpenCode",
+      homepage: "https://github.com/X-REVISION-2/qcode",
+    },
+    extraResources: [...base.extraResources, { from: "../../LICENSE", to: "LICENSE" }],
+    publish: null,
+    forceCodeSigning: signing && process.platform !== "linux",
+    npmRebuild: false,
+    mac: {
+      ...base.mac,
+      minimumSystemVersion: "15.0",
+      target: ["dmg"],
+      ...(signing ? {} : { identity: "-", notarize: false }),
+    },
+    protocols: { name: qcodeReleaseIdentity.appName, schemes: ["opencode"] },
+    linux: { ...base.linux, executableName: name, target: ["AppImage", "deb"] },
+  }
+}
+
+export default process.env.QCODE_DESKTOP_RELEASE === "1" ? getQcodeConfig() : getConfig()

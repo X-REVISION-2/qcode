@@ -1,7 +1,6 @@
 export interface DiagramTextRun {
   text: string
   italic: boolean
-  bold: boolean
 }
 
 export interface DiagramTextLine {
@@ -13,19 +12,16 @@ export function parseDiagramTextLines(value: string): DiagramTextLine[] {
   return value.split(/<br\s*\/?>/i).map((line) => {
     const runs: DiagramTextRun[] = []
     const source = line.trim()
-    const tag = /<(\/?)(i|em|b|strong)\s*>/gi
+    const tag = /<\/?(?:i|em)\s*>/gi
     let italic = false
-    let bold = false
     let offset = 0
 
     for (const match of source.matchAll(tag)) {
-      if (match.index > offset) runs.push({ text: source.slice(offset, match.index), italic, bold })
-      const open = match[1] === ""
-      if (/^(?:i|em)$/i.test(match[2]!)) italic = open
-      if (/^(?:b|strong)$/i.test(match[2]!)) bold = open
+      if (match.index > offset) runs.push({ text: source.slice(offset, match.index), italic })
+      italic = !match[0].startsWith("</")
       offset = match.index + match[0].length
     }
-    if (offset < source.length) runs.push({ text: source.slice(offset), italic, bold })
+    if (offset < source.length) runs.push({ text: source.slice(offset), italic })
 
     return { text: runs.map((run) => run.text).join(""), runs }
   })

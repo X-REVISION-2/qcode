@@ -282,8 +282,8 @@ function HeroVideo(props: { src?: string; poster?: string; themes?: { light: Her
         <button
           type="button"
           data-slot="play"
-          aria-label={running() ? i18n.t("changelog.media.pause") : i18n.t("changelog.media.play")}
-          data-pause={staticRender() ? i18n.t("changelog.media.pause") : undefined}
+          aria-label={running() ? "Pause video" : "Play video"}
+          data-pause={staticRender() ? "Pause video" : undefined}
           onClick={() => toggle()}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">

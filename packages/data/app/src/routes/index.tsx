@@ -18,7 +18,6 @@ import { LocaleLinks } from "../component/locale-links"
 import { DEFAULT_PERIOD, PeriodToggle, type Period } from "../component/period-toggle"
 import { useI18n } from "../context/i18n"
 import { useLanguage } from "../context/language"
-import type { Key } from "../i18n"
 import { formatPeriodDate } from "../lib/format"
 import { baseUrl, jsonUrl, localizedUrl, markdownUrl, type Locale } from "../lib/language"
 import { providerIconId } from "../lib/provider-icon"
@@ -81,10 +80,10 @@ import {
 } from "./stats-shell"
 
 const comparisonPairIndexes = [
-  [0, 1, "compare.detail.topTwo"],
-  [0, 2, "compare.detail.leaderChallenger"],
-  [1, 2, "compare.detail.adjacent"],
-  [2, 3, "compare.detail.topAlternative"],
+  [0, 1, "Top two by recent usage"],
+  [0, 2, "Leader vs challenger"],
+  [1, 2, "Adjacent leaderboard pair"],
+  [2, 3, "Top model alternative"],
 ] as const
 const statsUnfurlPath = "banner.jpg"
 
@@ -201,9 +200,9 @@ export default function StatsHome() {
                 <MethodologySection />
                 <ComparisonCardsSection
                   share={(locale) => comparisonCard(locale, stats(), stats().catalogLabs)}
-                  pairs={homeComparisonPairs(stats().leaderboard.weekly, stats().catalogLabs, i18n.t)}
-                  title={i18n.t("home.comparisonsTitle")}
-                  description={i18n.t("home.comparisonsDescription")}
+                  pairs={homeComparisonPairs(stats().leaderboard.weekly, stats().catalogLabs)}
+                  title="Model Comparisons"
+                  description="Popular model pairs from the leaderboard."
                   variant="featured"
                 />
               </>
@@ -213,7 +212,7 @@ export default function StatsHome() {
         <Footer
           themePreference={themePreference()}
           onThemePreferenceChange={updateThemePreference}
-          bridge={{ href: "#model-comparison", label: i18n.t("home.comparisonsTitle").toUpperCase() }}
+          bridge={{ href: "#model-comparison", label: "MODEL COMPARISONS" }}
         />
       </div>
     </main>
@@ -708,7 +707,7 @@ function TopModelsChart(props: {
                                   background: getTopModelColor(item.segment.model, item.index, segmentOrder()),
                                 }}
                               />
-                              <span data-slot="tooltip-name">{formatGenericName(item.segment.model, i18n.t)}</span>
+                              <span data-slot="tooltip-name">{item.segment.model}</span>
                             </span>
                             <b>{formatUsageChartValue(item.segment.value, metric())}</b>
                           </p>
@@ -726,7 +725,7 @@ function TopModelsChart(props: {
         caption={props.ariaLabel ?? i18n.t("home.stackedUsageChart")}
         headers={[
           i18n.t("chart.date"),
-          ...(props.data[0]?.segments.map((segment) => formatGenericName(segment.model, i18n.t)) ?? []),
+          ...(props.data[0]?.segments.map((segment) => segment.model) ?? []),
           i18n.t("home.total"),
         ]}
         rows={props.data.map((point) => [
@@ -774,7 +773,6 @@ function UniqueUsersSection(props: { data: HomePageData["users"]; names: Map<str
 }
 
 function RetentionSection(props: { data: HomeRetentionEntry[] }) {
-  const i18n = useI18n()
   const language = useLanguage()
   const [activeIndex, setActiveIndex] = createSignal(0)
 
@@ -782,33 +780,36 @@ function RetentionSection(props: { data: HomeRetentionEntry[] }) {
     <section id="retention" data-section="retention">
       <SectionTitle
         id="retention"
-        title={i18n.t("share.title.retention")}
-        description={i18n.t("home.retentionDescription")}
+        title="Weekly Retention"
+        description="Weekly users returning the next week."
         share={(locale) => retentionCard(locale, props.data)}
       />
       <Show
         when={props.data.length > 0}
         fallback={
-          <EmptyState title={i18n.t("home.noRetentionTitle")} description={i18n.t("home.noRetentionDescription")} />
+          <EmptyState
+            title="No retention data"
+            description="Retention appears after a complete return week is available."
+          />
         }
       >
-        <table data-component="retention-chart" role="table" aria-label={i18n.t("share.title.retention")}>
+        <table data-component="retention-chart" role="table" aria-label="Weekly retention">
           <thead role="rowgroup">
             <tr data-slot="retention-heading" role="row">
               <th data-column="rank" role="columnheader" scope="col">
-                {i18n.t("table.rank")}
+                Rank
               </th>
               <th data-column="model" role="columnheader" scope="col">
-                {i18n.t("chart.model")}
+                Model
               </th>
               <th data-column="marker" role="columnheader" scope="col">
-                {i18n.t("retention.marker")}
+                Retention
               </th>
               <th data-column="rate" role="columnheader" scope="col">
-                {i18n.t("retention.rate")}
+                Rate
               </th>
               <th data-column="eligible" role="columnheader" scope="col">
-                {i18n.t("retention.eligible")}
+                Eligible
               </th>
             </tr>
           </thead>
@@ -829,11 +830,7 @@ function RetentionSection(props: { data: HomeRetentionEntry[] }) {
                       href={language.route(item.path)}
                       onFocus={() => setActiveIndex(index())}
                       onClick={() => setActiveIndex(index())}
-                      aria-label={i18n.t("retention.aria", {
-                        model: item.model,
-                        rate: formatRetentionRate(item.rate),
-                        users: formatUsers(item.eligibleUserWeeks),
-                      })}
+                      aria-label={`${item.model}, ${formatRetentionRate(item.rate)} weekly retention, ${formatUsers(item.eligibleUserWeeks)} eligible user-weeks`}
                     >
                       {item.model}
                     </a>
@@ -1309,9 +1306,7 @@ function MarketShare(props: {
                   >
                     <span data-slot="tooltip-label">
                       <i style={{ background: getRankColor(item.author, index(), props.authorOrder, marketColors) }} />
-                      <span data-slot="tooltip-name">
-                        {formatGenericName(formatCatalogLabName(item.author), i18n.t)}
-                      </span>
+                      <span data-slot="tooltip-name">{formatCatalogLabName(item.author)}</span>
                     </span>
                     <em>{formatTrillions(item.tokens)}</em>
                     <b>{item.share.toFixed(1)}%</b>
@@ -1324,10 +1319,7 @@ function MarketShare(props: {
       </div>
       <ChartDataTable
         caption={i18n.t("home.marketChart")}
-        headers={[
-          i18n.t("chart.date"),
-          ...[...props.authorOrder.keys()].map((author) => formatGenericName(formatCatalogLabName(author), i18n.t)),
-        ]}
+        headers={[i18n.t("chart.date"), ...[...props.authorOrder.keys()].map(formatCatalogLabName)]}
         rows={props.data.map((day) => [
           day.date,
           ...[...props.authorOrder.keys()].map((author) => {
@@ -1357,7 +1349,7 @@ function MarketShareList(props: {
             <>
               <span>{String(index() + 1).padStart(2, "0")}</span>
               <i style={{ background: getRankColor(item.author, index(), props.authorOrder, marketColors) }} />
-              <strong>{formatGenericName(formatCatalogLabName(item.author), i18n.t)}</strong>
+              <strong>{formatCatalogLabName(item.author)}</strong>
               <em>
                 {formatTrillions(item.tokens)}
                 <span data-slot="visually-hidden"> {i18n.t("format.tokens")}</span>
@@ -1856,24 +1848,13 @@ function homeStructuredData(
   }
 }
 
-function formatGenericName(value: string, t: (key: Key) => string) {
-  const normalized = value.trim().toLowerCase()
-  if (normalized === "other") return t("share.other")
-  if (normalized === "unknown") return t("home.unknown")
-  return value
-}
-
-function homeComparisonPairs(
-  leaderboard: HomeLeaderboardEntry[],
-  catalogLabs: readonly string[],
-  t: (key: Key) => string,
-) {
+function homeComparisonPairs(leaderboard: HomeLeaderboardEntry[], catalogLabs: readonly string[]) {
   return uniqueComparisonPairs(
-    comparisonPairIndexes.flatMap(([firstIndex, secondIndex, key]) => {
+    comparisonPairIndexes.flatMap(([firstIndex, secondIndex, detail]) => {
       const first = leaderboard[firstIndex]
       const second = leaderboard[secondIndex]
       return first && second
-        ? [{ first: leaderboardRef(first, catalogLabs), second: leaderboardRef(second, catalogLabs), detail: t(key) }]
+        ? [{ first: leaderboardRef(first, catalogLabs), second: leaderboardRef(second, catalogLabs), detail }]
         : []
     }),
   )

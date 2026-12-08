@@ -7,13 +7,13 @@
 //
 // It also fails when a stylesheet outgrows its budget (gzipped): the shell's, which every page but the
 // not-found page links and holds up its first paint for, the not-found page's, which it links alone,
-// and each of the others, a group of pages' or one that loads on demand (script/stylesheet-groups.ts).
+// the home page's, and each of the others (script/stylesheet-groups.ts).
 // Run after `vite build`, optionally with the output directory: `bun script/check-css-output.ts .output`.
 import path from "node:path"
 import { Glob } from "bun"
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dir, "..", ".output"), "public")
-const budgets = { shell: 27.5 * 1024, notFound: 26 * 1024, other: 10.5 * 1024 }
+const budgets = { shell: 27.5 * 1024, notFound: 26 * 1024, home: 12 * 1024, other: 10.5 * 1024 }
 const lowered: string[] = []
 const over: string[] = []
 const shells: string[] = []
@@ -25,7 +25,8 @@ for await (const file of new Glob("**/*.css").scan(root)) {
   if (shell) shells.push(file)
   const size = Bun.gzipSync(css, { level: 9 }).length
   const notFound = path.basename(file).startsWith("not-found-")
-  const budget = shell ? budgets.shell : notFound ? budgets.notFound : budgets.other
+  const home = path.basename(file).startsWith("home-")
+  const budget = shell ? budgets.shell : notFound ? budgets.notFound : home ? budgets.home : budgets.other
   if (size > budget) over.push(`${file} ${(size / 1024).toFixed(1)} kB (budget ${(budget / 1024).toFixed(1)} kB)`)
 }
 if (lowered.length > 0) {

@@ -134,18 +134,18 @@ export function ArcadeChrome(props: { settingsRows?: () => JSX.Element }) {
       <Link rel="preload" href={monoFontLatin} as="font" type="font/woff2" crossorigin="anonymous" />
       <LiveMeta name="theme-color" content={backdropColor(siteSettings.arcadeSaturation)} />
       <Meta name="color-scheme" content="dark" />
-      <h1 data-slot="title">{i18n.t("site.notFound.title")}</h1>
+      <h1 data-slot="title">{"Page not found"}</h1>
       <div data-slot="shade" aria-hidden="true" />
       <header data-slot="sidebar">
         <a
           href={language.route("/")}
           data-slot="logo"
-          aria-label={i18n.t("nav.logoHome")}
-          data-tip={i18n.t("nav.logoHome")}
+          aria-label={"OpenCode Home"}
+          data-tip={"OpenCode Home"}
         >
           <LogoIcon />
         </a>
-        <nav aria-label={i18n.t("site.landmark.primary")}>
+        <nav aria-label={"Primary"}>
           <ul>
             <For each={nav()}>
               {(item, index) => (
@@ -210,8 +210,8 @@ export function ArcadeChrome(props: { settingsRows?: () => JSX.Element }) {
               ref={settingsButton}
               type="button"
               data-slot="settings-button"
-              data-tip={`${i18n.t("site.settings")} ⇧S`}
-              aria-label={i18n.t("site.settings")}
+              data-tip={`${"Settings"} ⇧S`}
+              aria-label={"Settings"}
               aria-expanded={settings() ? "true" : "false"}
               onClick={() => setSettings(!settings())}
             >

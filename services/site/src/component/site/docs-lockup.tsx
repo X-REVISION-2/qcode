@@ -14,9 +14,9 @@ export type DocsVersion = (typeof docsVersions)[number]["id"]
 
 /** A docs section's name in the page's language: "Docs", "Build" and "Console" translate, the other product names don't. */
 export function docsSectionName(i18n: I18n, section: string) {
-  if (section === "Docs") return i18n.t("nav.docs")
-  if (section === "Build") return i18n.t("docs.section.build")
-  if (section === "Console") return i18n.t("docs.nav.console")
+  if (section === "Docs") return "Docs"
+  if (section === "Build") return "Build"
+  if (section === "Console") return "Console"
   return section
 }
 
@@ -54,10 +54,10 @@ export function DocsSectionLinks(props: {
   const i18n = useI18n()
   const sections = () => docsProducts.filter((product) => product.label !== "V1")
   const linkLabel = (label: string) =>
-    label === "Docs" ? i18n.t("docs.section.overview") : docsSectionName(i18n, label)
+    label === "Docs" ? "Overview" : docsSectionName(i18n, label)
 
   return (
-    <nav data-component="docs-sections" aria-label={i18n.t("docs.navigation")}>
+    <nav data-component="docs-sections" aria-label={"Documentation"}>
       <div data-slot="inner">
         <ul data-slot="links">
           <For each={sections()}>
@@ -77,7 +77,7 @@ export function DocsSectionLinks(props: {
         <a
           data-slot="v1"
           href={props.v1Href ?? v1DocsUrl()}
-          aria-label={i18n.t("docs.version.v1Docs")}
+          aria-label={"V1 docs"}
           aria-current={props.v1 ? "page" : undefined}
         >
           V1

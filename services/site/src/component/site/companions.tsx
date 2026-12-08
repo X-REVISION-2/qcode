@@ -20,7 +20,7 @@ export function Companions() {
   const appCopy = useArea("apps", appsSource)
   return (
     <section data-component="block" data-slot="product-companions" data-section="companions">
-      <SectionHeading id="works-with-opencode" title={i18n.t("site.companions")} label />
+      <SectionHeading id="works-with-opencode" title={"Works great with OpenCode"} label />
       <div data-component="companions" data-design="companionStyle" data-style={siteSettings.companionStyle}>
         <ul data-slot="track">
           <For each={anomalyApps}>

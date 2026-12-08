@@ -42,7 +42,7 @@ import { type AutocompleteOption, type AutocompleteRef, Autocomplete } from "./a
 import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { Locale } from "../../util/locale"
 import { errorMessage } from "../../util/error"
-import { createColors, createFrames } from "../../ui/spinner"
+import { SPINNER_FRAMES } from "../spinner-frames"
 import { useDialog } from "../../ui/dialog"
 import { DialogIntegration } from "../dialog-integration"
 import { useConnected } from "../use-connected"
@@ -93,6 +93,7 @@ export type PromptRef = {
   mode: "normal" | "shell"
   setMode(mode: "normal" | "shell"): void
   set(prompt: PromptInfo): void
+  attachMarkdown(file: { filename: string; uri: string }): void
   reset(): void
   blur(): void
   focus(): void
@@ -717,6 +718,9 @@ export function Prompt(props: PromptProps) {
     setMode(mode) {
       setStore("mode", mode)
     },
+    attachMarkdown(file) {
+      if (!store.prompt.files?.some((existing) => existing.uri === file.uri)) pasteAttachment(file)
+    },
     set(prompt) {
       history.reset()
       input.setText(prompt.text)
@@ -1137,19 +1141,6 @@ export function Prompt(props: PromptProps) {
       ],
     }
   })
-
-  // Down also toggles the subagent picker; keep it moving through a multi-line prompt when history doesn't claim it.
-  Keymap.createLayer(() => ({
-    priority: 1,
-    target: inputTarget,
-    enabled: () =>
-      inputTarget() !== undefined &&
-      !disabled() &&
-      !auto()?.visible &&
-      input !== undefined &&
-      input.scrollY + input.visualCursor.visualRow < input.editorView.getTotalVirtualLineCount() - 1,
-    bindings: ["input.move.down"],
-  }))
 
   let submitting = false
   async function submit(delivery: SessionInbox.Delivery = "steer") {
@@ -1716,25 +1707,6 @@ export function Prompt(props: PromptProps) {
     onMove: () => void move.open(),
   })
 
-  const spinnerDef = createMemo(() => {
-    const color = promptDisplay().agentColor ?? theme.border.base
-    return {
-      frames: createFrames({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
-      color: createColors({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
-    }
-  })
   const maxHeight = createMemo(() => Math.max(6, Math.floor(dimensions().height / 3)))
 
   const promptBg = createMemo(() => theme.decrease(theme.background.raised.base))
@@ -1984,7 +1956,7 @@ export function Prompt(props: PromptProps) {
                     <box flexDirection="row" gap={1} flexGrow={1} justifyContent="flex-start">
                       <box marginLeft={1}>
                         <Show when={config.animations ?? true} fallback={<text fg={theme.text.muted}>[⋯]</text>}>
-                          <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
+                          <spinner color={promptDisplay().agentColor ?? theme.border.base} frames={SPINNER_FRAMES} interval={80} />
                         </Show>
                       </box>
                       <PromptInterruptStatus

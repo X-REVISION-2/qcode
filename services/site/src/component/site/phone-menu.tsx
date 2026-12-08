@@ -17,7 +17,7 @@ export function MenuToggle(props: { open: boolean; onToggle: () => void; ref?: (
       data-component="menu-toggle"
       aria-expanded={props.open ? "true" : "false"}
       aria-controls="site-menu"
-      aria-label={props.open ? i18n.t("site.closeMenu") : i18n.t("nav.openMenu")}
+      aria-label={props.open ? "Close menu" : "Open menu"}
       onClick={() => props.onToggle()}
     >
       <span data-slot="line" />
@@ -39,7 +39,7 @@ export function MenuSheet(props: {
       <div data-slot="backdrop" onClick={() => props.onClose()} />
       <nav
         data-slot="panel"
-        aria-label={i18n.t("site.landmark.primary")}
+        aria-label={"Primary"}
         onClick={(event) => {
           if ((event.target as Element).closest("a")) props.onClose()
         }}

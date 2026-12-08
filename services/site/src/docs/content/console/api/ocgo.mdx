@@ -1,0 +1,44 @@
+---
+title: "Go API"
+description: "The API endpoints available to Go subscribers."
+---
+OpenCode Go is primarily used through API endpoints. Your Go subscription includes a monthly API budget. This budget is different for each model included in Go, however if you exhaust your 5-hourly, weekly, or monthly budget, you must wait for a reset before you can continue to use Go. All model use pulls from the same allowance pool, meaning if you spend $100 on one model, and that uses your whole monthly budget, switching to another model will not help.
+## Making an API Key
+To create an API Key with your Go subscription, head to the [`Go Console`](https://www.opencode.ai/console) then,
+1. Open **Settings › Account**, scroll down, and click **Add API Key**
+2. Set a **Key Name**, **Expiration**, and **Permissions**
+3. Click **Create** at the bottom of the key creation dialog.
+4. Copy the created key
+5. Store the key somewhere safe
+
+**Never hardcode or share API keys**
+
+## Testing your API Key
+To test your newly created API Key, run these commands.
+```bash
+export OPCODE_KEY="oc_sk_..."
+```
+```bash
+curl --fail-with-body "https://opencode.ai/inference/v1/models" \
+  --header "Authorization: Bearer $OPCODE_KEY"
+```
+
+## Using your API Key
+Whether your developing a custom agent, making an automation script, or using Go from a harness other than OpenCode or qcode, you will need to know the basics of using an API.
+There are 5 main ways that you can interact with an API:
+1. **GET** - Receive data
+2. **POST** - Create a new API resource
+3. **PUT** - Replace an existing resource
+4. **DELETE** - Remove a resource
+5. **PATCH** - Update part of a resource
+
+Here's an example of the **POST** method:
+```bash
+curl -X POST "https://opencode.ai/inference/openai/v1/chat/completions" \
+  -H "Authorization: Bearer $OPCODE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "kimi-k3",
+    "messages": [{ "role": "user", "content": "Say hi" }]
+  }'
+```

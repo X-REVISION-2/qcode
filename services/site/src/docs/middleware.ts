@@ -5,7 +5,6 @@ import { cookie, localeFromCookieHeader, type Locale } from "~/lib/language"
 import { securityHeaders, setSecurityHeaders } from "~/lib/security-headers"
 import type { DocsSet } from "./config"
 import { docsSlugs } from "virtual:docs-pages"
-import { renderLlmsTxt } from "./lib/llms"
 import { docsLocaleHref, docsLocaleMarkdownHref } from "./lib/navigation"
 import { docsHostRedirect, docsRoute } from "./route"
 
@@ -36,10 +35,13 @@ export const docsMiddleware = createMiddleware({
     if (route.type === "missing") return notFound()
     if (route.type === "file") {
       // Static assets in the Worker, so only the development server reaches these two, for the latest docs.
-      if (route.path === "/llms.txt" && route.set.id === "latest")
-        return new Response(renderLlmsTxt(new URL(config.baseUrl)), {
+      if (route.path === "/llms.txt" && route.set.id === "latest") {
+        if (!import.meta.env.DEV) return (await assets()?.fetch(event.request)) ?? notFound()
+        const { renderLatestLlmsTxt } = await import("./render")
+        return new Response(await renderLatestLlmsTxt(new URL(config.baseUrl)), {
           headers: { "Content-Type": "text/plain; charset=utf-8" },
         })
+      }
       if (route.path === "/sitemap.xml") {
         // The built sitemap is an asset; only the development server renders it, so the renderer
         // (and every page's MDX) stays out of the Worker.

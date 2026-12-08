@@ -104,11 +104,7 @@ export const Plugin = define({
             statements.findLast(
               (policy) =>
                 policy.action === "tool.use" &&
-                Wildcard.match(
-                  `${event.action}:${resource}`,
-                  policy.resource,
-                  Permission.ignoresCase(event.action, resource),
-                ),
+                Wildcard.match(`${event.action}:${resource}`, policy.resource, Permission.ignoresCase(event.action)),
             ),
           )
           .find((policy) => policy?.effect === "deny")

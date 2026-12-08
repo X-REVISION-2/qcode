@@ -1,5 +1,5 @@
 // Relative, not ~: vite.config.ts imports this module before the site's aliases exist.
-import { LOCALES, type Locale } from "../../lib/language"
+import { LOCALES, parseLocale, type Locale } from "../../lib/language"
 import type { DocsSet } from "../config"
 
 export interface DocsNavItem {
@@ -209,6 +209,26 @@ export const docsSections: DocsSection[] = [
   },
 ]
 
+/** Add unlisted pages to the closest existing group, keeping curated items in their original order. */
+export function docsNavigation(pages: readonly DocsNavItem[]): DocsSection[] {
+  const sections = docsSections.map((section) => ({
+    ...section,
+    groups: section.groups.map((group) => ({ ...group, items: [...group.items] })),
+  }))
+  const known = new Set(sections.flatMap((section) => section.groups.flatMap((group) => group.items.map((item) => item.slug))))
+  for (const page of [...pages].sort((a, b) => a.slug.localeCompare(b.slug))) {
+    if (known.has(page.slug)) continue
+    const candidates = sections.flatMap((section) => section.groups.flatMap((group) =>
+      group.items.filter((item) => item.slug !== "index" && page.slug.startsWith(`${item.slug}/`))
+        .map((item) => ({ group, length: item.slug.length })),
+    ))
+    const group = candidates.sort((a, b) => b.length - a.length)[0]?.group ?? sections[0].groups[0]
+    group.items.push(page)
+    known.add(page.slug)
+  }
+  return sections
+}
+
 // Pages whose URL has no trailing slash. The slash form redirects to them (middleware.ts).
 const assetSlugs = new Set(["api"])
 
@@ -276,7 +296,7 @@ export function docsCanonicalHref(slug: string, set: DocsSet, locale: Locale, tr
  */
 export function docsTranslation(file: string) {
   const [first, ...rest] = file.split("/")
-  if (!rest.length || !(LOCALES as readonly string[]).includes(first)) return
+  if (!rest.length || !parseLocale(first)) return
   return { locale: first as Locale, slug: docsSlug(rest.join("/")) }
 }
 
@@ -286,10 +306,10 @@ export function docsSlug(file: string) {
   return slug === "index" ? slug : slug.replace(/\/index$/, "")
 }
 
-export function getDocsSection(slug: string) {
+export function getDocsSection(slug: string, sections: DocsSection[] = docsSections) {
   return (
-    docsSections.find((section) => section.groups.some((group) => group.items.some((item) => item.slug === slug))) ??
-    docsSections[0]
+    sections.find((section) => section.groups.some((group) => group.items.some((item) => item.slug === slug))) ??
+    sections[0]
   )
 }
 

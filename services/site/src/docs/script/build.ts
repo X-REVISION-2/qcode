@@ -26,6 +26,7 @@ import type {
   renderDocsPage,
   renderDocsSitemap,
   renderLlmsTxt,
+  renderLatestLlmsTxt,
   v1EnglishSection,
 } from "../render"
 import { docs } from "../vite"
@@ -101,6 +102,7 @@ const render = (await import(path.join(cache, "render/render.js"))) as {
   renderDocsMarkdown: typeof renderDocsMarkdown
   renderDocsSitemap: typeof renderDocsSitemap
   renderLlmsTxt: typeof renderLlmsTxt
+  renderLatestLlmsTxt: typeof renderLatestLlmsTxt
   v1EnglishSection: typeof v1EnglishSection
 }
 // Every page in every language it is prerendered in: the latest docs' languages, and the V1 docs'
@@ -126,7 +128,7 @@ await Promise.all([
     const markdown = await render.renderDocsMarkdown(set, slug, locale)
     if (markdown !== undefined) await write(docsLocaleMarkdownHref(slug, set, locale), markdown)
   }),
-  write(`${base}llms.txt`, render.renderLlmsTxt(site)),
+  write(`${base}llms.txt`, await render.renderLatestLlmsTxt(site)),
   write(`${v1Docs.base}llms.txt`, render.renderLlmsTxt(site, v1Docs, [await render.v1EnglishSection()])),
   // Only the latest docs are in the sitemap: the V1 docs are noindex. It lists each page's
   // translated languages too, with their alternates (lib/sitemap.ts).

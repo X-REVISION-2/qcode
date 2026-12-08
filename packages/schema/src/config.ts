@@ -121,7 +121,11 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
-  shell: Schema.NullOr(Schema.String),
+  shell: Schema.NullOr(Schema.String).pipe(optional),
+  experimental: Schema.Struct({
+    model_fallbacks: ConfigExperimental.ModelFallbacks.pipe(optional),
+    go_failover: Schema.NullOr(Schema.String).pipe(optional),
+  }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

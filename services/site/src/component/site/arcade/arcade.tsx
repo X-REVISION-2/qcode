@@ -792,7 +792,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
   // (booted); with reduced motion it goes straight to the still logo.
   const credit = () => {
     play("power-up", 0.25)
-    setAnnounce(i18n.t("site.arcade.credit"))
+    setAnnounce("Credit 1. The machine is starting.")
     setPhase("climb")
     const shown = fadeThrough(() => {
       if (phone()) return camera.jump(phoneScreen())
@@ -814,7 +814,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
     play("start")
     // A phone's start screen is only the logo: the message follows on the desktop's start delay.
     if (phone()) return later(reduced() ? 1500 : siteSettings.arcadeStartDelay || 3200, startMenu)
-    setAnnounce(i18n.t("site.arcade.pressStart"))
+    setAnnounce("Press start.")
     // The start screen waits for a press, and moves on by itself after a few seconds.
     if (siteSettings.arcadeStartDelay > 0)
       later(siteSettings.arcadeStartDelay, () => screenState() === "start" && startMenu())
@@ -828,7 +828,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
       return setAnnounce(`${copy.title} ${copy.lines.join(". ")}.`)
     }
     setScreenState("select")
-    setAnnounce(i18n.t("site.arcade.selectGame"))
+    setAnnounce("Choose Blackout, Getaway or Carrier to play.")
   }
 
   const choose = async (next: Game) => {
@@ -862,7 +862,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
     sinking = false
     duckAmbience(false)
     play("power-off")
-    setAnnounce(i18n.t("site.arcade.poweredDown"))
+    setAnnounce("The machine powered down. The token is back on the floor.")
     if (!reduced()) setPoweringDown(true)
     later(reduced() ? 0 : powerDownDuration, () =>
       fadeThrough(() => {
@@ -1118,7 +1118,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
                 sizes="100vw"
                 width="2752"
                 height="1536"
-                alt={i18n.t("site.arcade.alt")}
+                alt={"An abandoned arcade at night. One cabinet's screen still glows, reading 404, and a token lies on the floor in front of it."}
                 fetchpriority="high"
               />
             </picture>
@@ -1208,7 +1208,7 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
           type="button"
           data-slot="coin"
           // A phone has no Insert coin button: the token is that button.
-          aria-label={phone() ? i18n.t("site.arcade.insertCoin") : i18n.t("site.arcade.token")}
+          aria-label={phone() ? "Insert coin" : "Arcade token. Press Enter to insert it into the machine."}
           onPointerDown={pickUp}
           // Screen readers activate it with a click of their own (no pointer press, detail 0).
           onClick={(event) => {
@@ -1243,17 +1243,17 @@ export function Arcade404(props: { mode?: "image" | "hybrid" | "layers" }) {
         {/* Phones tap the token itself, and leave the powered-up machine by the logo or the menu. */}
         <Show when={(reduced() || touch()) && !phone() && phase() === "floor"}>
           <button type="button" data-slot="insert" onClick={keyboardInsert}>
-            {i18n.t("site.arcade.insertCoin")}
+            {"Insert coin"}
           </button>
         </Show>
         <Show when={phase() === "play"}>
           <button type="button" data-slot="exit" onClick={exit}>
-            {i18n.t("site.arcade.exit")} <kbd>Esc</kbd>
+            {"Exit game"} <kbd>Esc</kbd>
           </button>
         </Show>
         <Show when={touch() && !phone() && escapeAction(phase()) === "power-down"}>
           <button type="button" data-slot="power-down" onClick={powerDown}>
-            {i18n.t("site.arcade.back")} <kbd>Esc</kbd>
+            {"Back"} <kbd>Esc</kbd>
           </button>
         </Show>
       </div>

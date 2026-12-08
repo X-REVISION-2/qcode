@@ -48,7 +48,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   KiloPlugin,
   LLMGatewayPlugin,
   LMStudioPlugin,
-  MLXPlugin,
+  ...(typeof process !== "undefined" && process.platform === "darwin" ? [MLXPlugin] : []),
   ModalPlugin,
   NeonPlugin,
   NvidiaPlugin,

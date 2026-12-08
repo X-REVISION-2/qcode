@@ -5,6 +5,7 @@ import path from "path"
 import { isDeepStrictEqual } from "node:util"
 import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
 import { Context, Effect, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { App } from "./app.js"
 import { Credential } from "./credential.js"
@@ -32,8 +33,6 @@ export function latest<K extends keyof Info>(entries: readonly Entry[], key: K):
     ?.info[key]
 }
 
-export type IntegrationResult = ConfigIntegration.IntegrationResult
-
 export interface Interface {
   /** Returns location config documents and discovery sources from lowest to highest priority. */
   readonly entries: () => Effect.Effect<Entry[]>
@@ -58,7 +57,7 @@ export interface Interface {
   readonly integration?: (
     integrationID: ConfigIntegration.Document["integrationID"],
     document: ConfigIntegration.Document | undefined,
-  ) => Effect.Effect<IntegrationResult>
+  ) => Effect.Effect<void>
 }
 
 export const Options = Schema.Struct({
@@ -114,13 +113,7 @@ export const testLayer = (
             const next = new Map(current)
             next.delete(integrationID)
             return document ? next.set(integrationID, document) : next
-          }).pipe(
-            Effect.andThen(Ref.get(integrations)),
-            Effect.map((documents): IntegrationResult => {
-              const document = documents.get(integrationID)
-              return document ? { _tag: "Applied", document } : { _tag: "Cleared" }
-            }),
-          ),
+          }),
       })
       return Context.empty().pipe(Context.add(Service, service), Context.add(Test, service))
     }),
@@ -147,7 +140,7 @@ export const layer = (options?: Options) =>
       const updateLock = Semaphore.makeUnsafe(1)
       const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
       const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
-      const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
+      const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string, globalFile = false) {
         const errors: ParseError[] = []
         const input: unknown = parse(text, errors, { allowTrailingComma: true })
         if (errors.length) {
@@ -173,6 +166,21 @@ export const layer = (options?: Options) =>
         })
         if (result.type === "rejected") return
         const info = Option.getOrUndefined(decodeInfo(result.encoded))
+        // Switching providers or accounts can share session history with another service or workspace. Only user-level config opts in.
+        if (
+          !globalFile &&
+          info?.experimental &&
+          (info.experimental.model_fallbacks !== undefined || info.experimental.go_failover !== undefined)
+        ) {
+          return new Info({
+            ...info,
+            experimental: new ConfigExperimental.Info({
+              ...info.experimental,
+              model_fallbacks: undefined,
+              go_failover: undefined,
+            }),
+          })
+        }
         if (info) return info
         yield* Effect.logWarning("configuration normalization diagnostic", {
           source,
@@ -187,7 +195,12 @@ export const layer = (options?: Options) =>
         if (text === undefined) return
         references.add(filepath)
         const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
-        const info = yield* parseInfo(substituted, filepath)
+        const info = yield* parseInfo(
+          substituted,
+          filepath,
+          path.dirname(path.resolve(filepath)) === path.resolve(globalService.config) &&
+            ConfigDiscovery.names.includes(path.basename(filepath)),
+        )
         if (!info) return
         return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
       })
@@ -367,7 +380,11 @@ export const layer = (options?: Options) =>
         const lockdown = ManagedPolicy.statements(managedPolicies)
         const integrated = yield* Effect.forEach(integrations.values(), (document) =>
           supplies(lockdown, document.integrationID, document.connection).pipe(
-            Effect.map((allowed) => ConfigIntegration.result(document, allowed)),
+            Effect.map((allowed) =>
+              allowed
+                ? document
+                : new ConfigIntegration.Document({ ...document, info: new Info({ policies: document.info.policies }) }),
+            ),
           ),
         )
         const wellknownDocuments = yield* Effect.forEach(yield* loadWellknown(references).pipe(Effect.orDie), (entry) =>
@@ -387,7 +404,7 @@ export const layer = (options?: Options) =>
         )
         const below = [
           ...managedPolicies,
-          ...integrated.map((result) => result.document),
+          ...integrated,
           ...wellknownDocuments.flat(),
           ...globalSupplementary,
           ...explicit,
@@ -403,7 +420,6 @@ export const layer = (options?: Options) =>
           : undefined
         const effective = overlay ? { ...sources, project: [...sources.project, overlay] } : sources
         return {
-          integrationResults: new Map(integrated.map((result) => [result.document.integrationID, result])),
           configs: [
             ...below,
             ...(overlay?.present ? yield* loadDirectory(overlay.path, references).pipe(Effect.orDie) : []),
@@ -415,7 +431,7 @@ export const layer = (options?: Options) =>
       })
 
       const initial = yield* ConfigDiscovery.discover(options)
-      let { configs, isInput, sources, integrationResults } = yield* load(initial)
+      let { configs, isInput, sources } = yield* load(initial)
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
       // Readiness rescans recover writes made before a watch attached.
@@ -449,21 +465,21 @@ export const layer = (options?: Options) =>
         }
       })
 
-      const reloadUnlocked = Effect.fn("Config.reload")(function* () {
-        const next = yield* load(yield* ConfigDiscovery.discover(options))
-        isInput = next.isInput
-        integrationResults = next.integrationResults
-        yield* reconcile(next.sources)
-        const compatibilityChanged =
-          !isDeepStrictEqual(sources.claude, next.sources.claude) ||
-          !isDeepStrictEqual(sources.agents, next.sources.agents)
-        if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged) return
-        sources = next.sources
-        configs = next.configs
-        yield* bus.publish(Event.Updated, {})
-      })
-
-      const reload = () => reloadLock.withPermit(reloadUnlocked())
+      const reload = Effect.fn("Config.reload")(
+        function* () {
+          const next = yield* load(yield* ConfigDiscovery.discover(options))
+          isInput = next.isInput
+          yield* reconcile(next.sources)
+          const compatibilityChanged =
+            !isDeepStrictEqual(sources.claude, next.sources.claude) ||
+            !isDeepStrictEqual(sources.agents, next.sources.agents)
+          if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged) return
+          sources = next.sources
+          configs = next.configs
+          yield* bus.publish(Event.Updated, {})
+        },
+        (effect) => reloadLock.withPermit(effect),
+      )
 
       // Subscribe eagerly so synchronous watch readiness isn't dropped.
       const pendingReloads = yield* PubSub.subscribe(reloads)
@@ -471,6 +487,13 @@ export const layer = (options?: Options) =>
         Stream.debounce("100 millis"),
         Stream.runForEach(() =>
           reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause }))),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* bus.subscribe(Event.Updated).pipe(
+        Stream.filter((event) => event.location === undefined),
+        Stream.runForEach(() =>
+          reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload global config", { cause }))),
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
@@ -521,17 +544,31 @@ export const layer = (options?: Options) =>
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
           const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
           const updated = yield* Effect.try({
-            try: () =>
-              applyEdits(
-                text,
-                modify(text, ["shell"], patch.shell ?? undefined, {
-                  formattingOptions: { tabSize: 2, insertSpaces: true },
-                }),
-              ),
+            try: () => {
+              const options = { formattingOptions: { tabSize: 2, insertSpaces: true } }
+              const base =
+                patch.shell === undefined
+                  ? text
+                  : applyEdits(text, modify(text, ["shell"], patch.shell ?? undefined, options))
+              const order = patch.experimental?.model_fallbacks
+              const withOrder =
+                order === undefined
+                  ? base
+                  : applyEdits(base, modify(base, ["experimental", "model_fallbacks"], order, options))
+              const backup = patch.experimental?.go_failover
+              return backup === undefined
+                ? withOrder
+                : applyEdits(withOrder, modify(withOrder, ["experimental", "go_failover"], backup, options))
+            },
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
           yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
-          yield* requestReload
+          // Await the reload so a successful save can immediately be read back or used by a turn.
+          yield* reload().pipe(
+            Effect.provide(context),
+            Effect.mapError((cause) => new FSUtil.FileSystemError({ method: "config.update.reload", cause })),
+          )
+          yield* bus.publish(Event.Updated, {}, { global: true })
         },
         (effect) => updateLock.withPermit(effect),
       )
@@ -547,32 +584,15 @@ export const layer = (options?: Options) =>
           }),
         changes: () => Stream.fromPubSub(updates),
         update,
-        integration: Effect.fn("Config.integration")(
-          function* (integrationID, document) {
-            if (!isDeepStrictEqual(integrations.get(integrationID), document)) {
-              const previous = integrations.get(integrationID)
-              integrations.delete(integrationID)
-              if (document) integrations.set(integrationID, document)
-              const failed = yield* reloadUnlocked().pipe(
-                Effect.provide(context),
-                Effect.as(false),
-                Effect.catchCause((cause) =>
-                  Effect.logError("failed to reload integration config", { integrationID, cause }).pipe(
-                    Effect.as(true),
-                  ),
-                ),
-              )
-              if (failed) {
-                integrations.delete(integrationID)
-                if (previous) integrations.set(integrationID, previous)
-                // Fail closed with a stripped policies-only document so a failed reload never registers denied providers.
-                return document ? ConfigIntegration.result(document, false) : { _tag: "Cleared" as const }
-              }
-            }
-            return integrationResults.get(integrationID) ?? { _tag: "Cleared" as const }
-          },
-          (effect) => reloadLock.withPermit(effect),
-        ),
+        integration: Effect.fn("Config.integration")(function* (integrationID, document) {
+          if (isDeepStrictEqual(integrations.get(integrationID), document)) return
+          integrations.delete(integrationID)
+          if (document) integrations.set(integrationID, document)
+          yield* reload().pipe(
+            Effect.provide(context),
+            Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause })),
+          )
+        }),
       })
     }),
   )

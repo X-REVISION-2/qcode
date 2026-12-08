@@ -1,126 +1,72 @@
 # qcode
 
-qcode is X-REVISION-2’s fork of [OpenCode](https://github.com/anomalyco/opencode), the AI coding agent created by [Anomaly](https://anoma.ly) and the OpenCode contributors. OpenCode’s original copyright and MIT license are preserved in [LICENSE](LICENSE).
+qcode is an MIT-licensed coding agent built on OpenCode.
 
-The companion desktop client lives in [qcode Desktop](https://github.com/X-REVISION-2/qcode-desktop).
+## Install the CLI
 
-qcode adds an orange terminal theme and a searchable Hugging Face model library. Run `bun install --frozen-lockfile` and `bun run dev --standalone` from this checkout. In the TUI, use `/mhelp` for a guide to model types and `/mlx` to browse and download models with the Hugging Face CLI. If your settings already specify a theme, open `/themes` and select `qcode`.
+The v1.0.0 release builds are available from [GitHub Releases](https://github.com/X-REVISION-2/qcode/releases/tag/v1.0.0-release). npm installation is available when the matching package has been published.
 
-### Use a local Exo server
+The npm CLI requires Node.js 18 or newer. It targets Windows and glibc-based Linux on x64 and ARM64. On macOS, it targets 15 Sequoia, 26 Tahoe, and 27 Golden Gate on Apple silicon, and 15 and 26 on supported Intel Macs.
 
-Start Exo and launch a text model in its dashboard. qcode discovers Exo’s catalog at `http://127.0.0.1:52415/v1/models`. Choose **Exo** in `/connect` for setup or to open its discovered models. You can also select Exo models directly from `/models`. Exo serves the requests through its OpenAI-compatible Chat Completions endpoint. Choose a model that supports tool calling for coding tasks.
-
-For a different Exo address, add this to your existing `opencode.json`:
-
-```json
-{
-  "providers": {
-    "exo": {
-      "settings": { "baseURL": "http://127.0.0.1:52415/v1" }
-    }
-  }
-}
+```sh
+npm install --global @xr2/qcode
+qcode
 ```
 
-For a qcode server running on another machine, use an Exo address reachable from that server.
+Run `qcode` from your project directory, or use `npx @xr2/qcode@latest` for a one-off launch. See the [release guide](packaging/qcode/RELEASING.md) for building from source.
 
-## Upstream OpenCode documentation
+### Local models on Windows and Linux
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+[Install Ollama separately](https://ollama.com/download) and start it. Use `ollama pull <model>` with a tool-capable model tag. qcode discovers models at `127.0.0.1:11434`. Choose a model with `/ollama` or `/models`. For cloud providers, use `/connect`.
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+## OpenCode fork
 
----
+This repository contains the qcode fork. It is built on [OpenCode](https://github.com/anomalyco/opencode) and retains its original MIT license. The fork defaults to the orange `qcode` theme. If you already use a saved theme, choose `qcode` in `/themes`. To launch it from source, install the Bun version declared in `opencode/package.json`, then run:
 
-### Installation
-
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+```sh
+bun install --frozen-lockfile
+bun run dev --standalone
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
+On macOS, install the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli) (`hf`) for model downloads. Enter `/mlx`, search the `mlx-community` catalog, and press Enter on a model to download it. Ctrl+X cancels the selected download. You can close the view while a download runs. OpenCode's `/models` command continues to select models from configured inference providers. Downloaded files go to the Hugging Face cache on the machine running the TUI. This view manages downloads. Running the weights requires a separate MLX runtime.
 
-### Desktop App (BETA)
+In a direct iTerm2 session, open an image from the prompt, conversation, or diff viewer and press **I** for a full-window native preview. Press any key to return to the image dialog. Large images use multipart transfer on iTerm2 3.5 and later.
 
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
 
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
+### qcode Desktop installers
 
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+The [release workflow](.github/workflows/qcode-cli.yml) builds DMGs for macOS, NSIS installers for Windows, and AppImage and DEB packages for glibc-based Linux. Each platform has separate x64 and ARM64 installers. The Mac app targets macOS 15, 26, and 27 on Apple silicon and macOS 15 and 26 on supported Intel Macs. Desktop bundles its backend and can run without Node.js or Bun installed. See the [release guide](packaging/qcode/RELEASING.md) for local installer builds and signing.
+
+### qcode Desktop development build
+
+The local OpenCode fork also includes the Electron desktop app. From the `opencode/` checkout:
+
+```sh
+bun install --frozen-lockfile
+bun run --cwd packages/desktop dev
 ```
 
-#### Installation Directory
+The launcher uses the qcode Desktop name and a dedicated Electron profile. The desktop app uses the OpenCode backend and its conversation storage. The same development command runs on macOS, Windows, and Linux.
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+Open **Model help** on the new-session screen, or choose **Local models** from the regular model picker.
 
-### Agents
+- **Ollama** on Windows and Linux lists models from your separately installed Ollama instance. Start Ollama and pull a model before selecting it in qcode.
+- **Exo** on macOS lists text models discovered from your running Exo instance on `127.0.0.1:52415`. Start a model in Exo, then select it in qcode.
+- **MLX catalog** on macOS searches Hugging Face's `mlx-community` catalog. On Apple silicon, install `mlx-lm` in a Python environment and launch Desktop from that environment so `mlx_lm.server` is on `PATH`. Selecting a model starts MLX LM on `127.0.0.1:52881`, downloads weights on first use, and selects the model after discovery. Choose a model with a tool-capable chat template for coding tasks.
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+Desktop starts in qcode's charcoal and orange theme. To apply it to an existing profile, choose **qcode** in **Settings → Appearance**. The standard provider connection flow still handles ChatGPT and Claude.
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+In the Desktop composer, use `/mhelp` for model help and `/models` for the model picker. On Windows and Linux, `/ollama` opens the Ollama model list. On macOS, `/mlx` downloads MLX weights without starting inference. Download-only mode requires the Hugging Face CLI (`hf`) on `PATH`. A download continues when the dialog closes. Reopen it to check progress or cancel with **Ctrl+X**. **Ctrl+R** retries catalog search. **Connect an integration → Ollama** on Windows and Linux, or **Exo** on macOS, opens local model setup and selection.
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
+### Model fallback
 
-Learn more about [agents](https://opencode.ai/docs/agents).
+In the OpenCode-based qcode CLI, run `/fallbacks`. In qcode Desktop, open **Settings → Models → Model fallback order**. Both list the server's available models. Enable the models you want to use as fallbacks, then move your preferred model to the top and save. In the CLI, press Enter to toggle a model, Ctrl+Up or Ctrl+Down to move it, and Ctrl+S to save.
 
-### Documentation
+When a provider reports a plan or model quota limit, qcode tries the first compatible model in your list and uses it for the rest of that turn. The replacement receives the session context and completed tool results, and works under the same tool permissions. The next turn starts with the selected model. Adding a model from another provider allows qcode to send that session's context to that provider.
 
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
 
-### Contributing
+### OpenCode Go account failover
 
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
+Save two OpenCode Go API keys using provider settings or `/connect`. Leave your primary key active, then select the backup with `/go-failover` in the qcode CLI or **Settings → Models → OpenCode Go failover** in Desktop. Choose **Off** to disable it.
 
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+If Go rejects a request for exceeding quota before any output, qcode tries the same model and variant with the backup key before applying your model fallback order. The backup receives the conversation context for that request. A new turn starts with the active key.

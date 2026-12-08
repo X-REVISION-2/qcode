@@ -21,7 +21,7 @@ export function DocsNav(props: {
   const i18n = useI18n()
   const title = (group: DocsNavGroup) => (group.title === props.section ? undefined : group.title)
   return (
-    <nav data-component="docs-nav" aria-label={i18n.t("docs.navigation")}>
+    <nav data-component="docs-nav" aria-label={"Documentation"}>
       <For each={props.groups}>
         {(group, index) => (
           <div data-slot="group">

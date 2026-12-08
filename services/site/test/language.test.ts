@@ -41,9 +41,9 @@ describe("pageLocale", () => {
     expect(pageLocale(request("/docs/agents/", german))).toBe("en")
   })
 
-  test("uses the locale in the URL", () => {
-    expect(pageLocale(request("/", { [LOCALE_HEADER]: "de" }))).toBe("de")
-    expect(pageLocale(request("/de/desktop"))).toBe("de")
+  test("ignores locale headers and prefixes", () => {
+    expect(pageLocale(request("/", { [LOCALE_HEADER]: "de" }))).toBe("en")
+    expect(pageLocale(request("/de/desktop"))).toBe("en")
   })
 
   test("leaves the English-only docs in English, even at a V1 docs language path", () => {

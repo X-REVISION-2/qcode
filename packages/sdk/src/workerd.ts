@@ -1,19 +1,18 @@
 export * as OpenCodeWorkerd from "./workerd"
 
-import { PromiseSdk } from "./internal/promise"
 import { WorkerdProfile } from "./internal/workerd"
 import type { LogOptions } from "./logging"
-import { OpenCode } from "./opencode"
+import { PromiseSdk } from "./promise"
 
 export type Configuration = WorkerdProfile.Configuration
 
 export interface CreateOptions extends WorkerdProfile.Options {
   readonly log?: LogOptions
-  readonly plugins?: OpenCode.CreateOptions["plugins"]
-  readonly instances?: OpenCode.CreateOptions["instances"]
+  readonly plugins?: PromiseSdk.CreateOptions["plugins"]
+  readonly instances?: PromiseSdk.CreateOptions["instances"]
 }
 
-export type Interface = OpenCode.Interface & {
+export type Interface = PromiseSdk.Interface & {
   /** Suspends any workspaces past their idle threshold; call from the Durable Object's `alarm()` method. */
   readonly alarm: () => Promise<void>
 }

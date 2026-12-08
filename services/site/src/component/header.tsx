@@ -114,8 +114,8 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
     <section data-component="top">
       <div onContextMenu={handleLogoContextMenu}>
         <A href={language.route("/")}>
-          <img data-slot="logo light" src={logoLight} alt={i18n.t("nav.logoAlt")} width="189" height="34" />
-          <img data-slot="logo dark" src={logoDark} alt={i18n.t("nav.logoAlt")} width="189" height="34" />
+          <img data-slot="logo light" src={logoLight} alt={"OpenCode"} width="189" height="34" />
+          <img data-slot="logo dark" src={logoDark} alt={"OpenCode"} width="189" height="34" />
         </A>
       </div>
 
@@ -127,17 +127,17 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
           <button class="context-menu-item" onClick={copyLogoToClipboard}>
             <img data-slot="copy light" src={copyLogoLight} alt="" />
             <img data-slot="copy dark" src={copyLogoDark} alt="" />
-            {i18n.t("nav.context.copyLogo")}
+            {"Copy logo as SVG"}
           </button>
           <button class="context-menu-item" onClick={copyWordmarkToClipboard}>
             <img data-slot="copy light" src={copyWordmarkLight} alt="" />
             <img data-slot="copy dark" src={copyWordmarkDark} alt="" />
-            {i18n.t("nav.context.copyWordmark")}
+            {"Copy wordmark as SVG"}
           </button>
           <button class="context-menu-item" onClick={() => navigate(language.route("/brand"))}>
             <img data-slot="copy light" src={copyBrandAssetsLight} alt="" />
             <img data-slot="copy dark" src={copyBrandAssetsDark} alt="" />
-            {i18n.t("nav.context.brandAssets")}
+            {"Brand assets"}
           </button>
         </div>
       </Show>
@@ -145,27 +145,27 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
         <ul>
           <li>
             <a href={config.github.repoUrl} target="_blank" style="white-space: nowrap;">
-              {i18n.t("nav.github")}
+              {"GitHub"}
             </a>
           </li>
           <li>
-            <a href={language.route(docsUrl())}>{i18n.t("nav.docs")}</a>
+            <a href={language.route(docsUrl())}>{"Docs"}</a>
           </li>
           <li>
-            <a href={language.route("/data")}>{i18n.t("nav.data")}</a>
+            <a href={language.route("/data")}>{"Data"}</a>
           </li>
           <li>
-            <A href={language.consoleRoute("/console/models")}>{i18n.t("nav.zen")}</A>
+            <A href={language.consoleRoute("/console/models")}>{"OpenCode Models"}</A>
           </li>
           <li>
-            <A href={language.consoleRoute("/console/go")}>{i18n.t("nav.go")}</A>
+            <A href={language.consoleRoute("/console/go")}>{"Go"}</A>
           </li>
           <li>
-            <A href={language.consoleRoute("/console/enterprise")}>{i18n.t("nav.enterprise")}</A>
+            <A href={language.consoleRoute("/console/enterprise")}>{"Enterprise"}</A>
           </li>
           <Show when={props.zen || props.go}>
             <li>
-              <a href="/auth">{i18n.t("nav.login")}</a>
+              <a href="/auth">{"Login"}</a>
             </li>
           </Show>
           <Show when={!props.hideGetStarted}>
@@ -186,7 +186,7 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
                     stroke-linecap="square"
                   />
                 </svg>
-                {i18n.t("nav.free")}
+                {"Download"}
               </A>
             </li>
           </Show>
@@ -201,7 +201,7 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
           class="nav-toggle"
           onClick={() => setStore("mobileMenuOpen", !store.mobileMenuOpen)}
         >
-          <span class="sr-only">{i18n.t("nav.openMenu")}</span>
+          <span class="sr-only">{"Open menu"}</span>
           <Switch>
             <Match when={store.mobileMenuOpen}>
               <svg
@@ -241,41 +241,41 @@ export function Header(props: { zen?: boolean; go?: boolean; hideGetStarted?: bo
             <nav data-component="nav-mobile-menu-list">
               <ul>
                 <li>
-                  <A href={language.route("/")}>{i18n.t("nav.home")}</A>
+                  <A href={language.route("/")}>{"Home"}</A>
                 </li>
                 <li>
                   <a href={config.github.repoUrl} target="_blank" style="white-space: nowrap;">
-                    {i18n.t("nav.github")}
+                    {"GitHub"}
                   </a>
                 </li>
                 <li>
-                  <a href={language.route(docsUrl())}>{i18n.t("nav.docs")}</a>
+                  <a href={language.route(docsUrl())}>{"Docs"}</a>
                 </li>
                 <li>
-                  <a href={language.route("/data")}>{i18n.t("nav.data")}</a>
+                  <a href={language.route("/data")}>{"Data"}</a>
                 </li>
                 <Show when={!props.zen}>
                   <li>
-                    <A href={language.consoleRoute("/console/models")}>{i18n.t("nav.zen")}</A>
+                    <A href={language.consoleRoute("/console/models")}>{"OpenCode Models"}</A>
                   </li>
                 </Show>
                 <Show when={!props.go}>
                   <li>
-                    <A href={language.consoleRoute("/console/go")}>{i18n.t("nav.go")}</A>
+                    <A href={language.consoleRoute("/console/go")}>{"Go"}</A>
                   </li>
                 </Show>
                 <li>
-                  <A href={language.consoleRoute("/console/enterprise")}>{i18n.t("nav.enterprise")}</A>
+                  <A href={language.consoleRoute("/console/enterprise")}>{"Enterprise"}</A>
                 </li>
                 <Show when={props.zen || props.go}>
                   <li>
-                    <a href="/auth">{i18n.t("nav.login")}</a>
+                    <a href="/auth">{"Login"}</a>
                   </li>
                 </Show>
                 <Show when={!props.hideGetStarted}>
                   <li>
                     <A href={language.route("/product")} data-slot="cta-button">
-                      {i18n.t("nav.getStartedFree")}
+                      {"Get started for free"}
                     </A>
                   </li>
                 </Show>

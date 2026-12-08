@@ -24,7 +24,7 @@ export function DocsLanguagePicker(props: { set: DocsSet; slug: string; locale: 
           type="button"
           popovertarget={menuId}
           aria-expanded="false"
-          aria-label={`${i18n.t("nav.language")}: ${label(props.locale)}`}
+          aria-label={`${"Language"}: ${label(props.locale)}`}
           style={{ "anchor-name": anchor }}
         >
           <span lang={tag(props.locale)} dir={dir(props.locale)}>

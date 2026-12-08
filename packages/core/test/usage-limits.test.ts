@@ -50,12 +50,13 @@ const budget = {
 const meter = (status: string, percent: number) => ({ status, percent, resetsAt: "2026-10-24T17:00:00.000Z" })
 
 /** Reads usage limits for a location whose active OpenCode Console connection resolves to `credential`. */
-const read = (
+const readWith = <A>(
   credential: Credential.Value | undefined,
   respond: (url: string) => Response,
   requests: HttpClientRequest.HttpClientRequest[] = [],
+  select: (limits: UsageLimits.Interface) => Effect.Effect<A, UsageLimits.UnavailableError>,
 ) =>
-  Effect.flatMap(UsageLimits.Service, (limits) => limits.get()).pipe(
+  Effect.flatMap(UsageLimits.Service, select).pipe(
     Effect.provide(
       UsageLimits.layer.pipe(
         Layer.provide(
@@ -98,6 +99,36 @@ const read = (
       ),
     ),
   )
+
+const read = (
+  credential: Credential.Value | undefined,
+  respond: (url: string) => Response,
+  requests: HttpClientRequest.HttpClientRequest[] = [],
+) => readWith(credential, respond, requests, (limits) => limits.get())
+
+it.effect("reads separate API and Vibe balances with the configured Mistral key", () =>
+  Effect.gen(function* () {
+    const requests: HttpClientRequest.HttpClientRequest[] = []
+    const reset = "2026-12-01T00:00:00Z"
+    const result = yield* readWith(
+      Credential.Key.make({ type: "key", key: "test-mistral-key" }),
+      () =>
+        Response.json({
+          api_budget: { initial_budget: 0, usage_percentage: 0, currency: "USD", reset_at: reset },
+          vibe_budget: { initial_budget: 10, usage_percentage: 25, currency: "USD", reset_at: reset },
+        }),
+      requests,
+      (limits) => limits.mistral(),
+    )
+    expect(requests.map((request) => [request.url, request.headers.authorization])).toEqual([
+      ["https://api.mistral.ai/v1/billing/budget", "Bearer test-mistral-key"],
+    ])
+    expect(result).toEqual({
+      api: { remaining: 0, total: 0, usedPercent: 0, currency: "USD", resetsAt: Date.parse(reset) },
+      vibe: { remaining: 7.5, total: 10, usedPercent: 25, currency: "USD", resetsAt: Date.parse(reset) },
+    })
+  }),
+)
 
 it.effect("reads the member's Go allowance and budgets from the Console they signed in to", () =>
   Effect.gen(function* () {

@@ -1,6 +1,6 @@
 {
   "name": "@xr2/qcode",
-  "version": "0.3.7",
+  "version": "1.0.0",
   "description": "A local-first AI coding agent built on OpenCode",
   "license": "MIT",
   "os": [
@@ -20,11 +20,11 @@
     "LICENSE"
   ],
   "optionalDependencies": {
-    "@xr2/qcode-darwin-arm64": "0.3.7",
-    "@xr2/qcode-darwin-x64": "0.3.7",
-    "@xr2/qcode-linux-x64": "0.3.7",
-    "@xr2/qcode-linux-arm64": "0.3.7",
-    "@xr2/qcode-win32-x64": "0.3.7",
-    "@xr2/qcode-win32-arm64": "0.3.7"
+    "@xr2/qcode-darwin-arm64": "1.0.0",
+    "@xr2/qcode-darwin-x64": "1.0.0",
+    "@xr2/qcode-linux-x64": "1.0.0",
+    "@xr2/qcode-linux-arm64": "1.0.0",
+    "@xr2/qcode-win32-x64": "1.0.0",
+    "@xr2/qcode-win32-arm64": "1.0.0"
   }
 }

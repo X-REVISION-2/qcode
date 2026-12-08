@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os"
 import path from "node:path"
 import { app } from "electron"
 import { debugBuild, memoryLogInterval } from "@opencode/gui-plugins/debug/options"
-import { APP_ID, APP_NAME, APP_USER_MODEL_ID, CHANNEL } from "../constants"
+import { APP_ID, APP_NAME, APP_USER_MODEL_ID, CHANNEL, QCODE_RELEASE } from "../constants"
 import { debuggingSwitches } from "../diagnostics/options"
 import { applySmoothScrolling } from "../native/smooth-scrolling"
 
@@ -22,6 +22,7 @@ export function configureApplication() {
   } catch {}
 
   process.env.OPENCODE_DISABLE_EMBEDDED_WEB_UI = "true"
+  if (QCODE_RELEASE) process.env.OPENCODE_DISABLE_AUTOUPDATE = "1"
 
   app.setName(APP_NAME)
   app.setAppUserModelId(APP_USER_MODEL_ID)

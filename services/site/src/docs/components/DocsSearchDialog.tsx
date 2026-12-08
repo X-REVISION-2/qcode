@@ -29,7 +29,7 @@ export function DocsSearchDialog(props: { set: DocsSet; locale: Locale }) {
       hidden
     >
       <div data-slot="backdrop" aria-hidden="true" />
-      <div data-slot="panel" role="dialog" aria-modal="true" aria-label={i18n.t("docs.search.dialog")}>
+      <div data-slot="panel" role="dialog" aria-modal="true" aria-label={"Search the docs"}>
         <div data-slot="field">
           <SearchIcon />
           <input
@@ -39,7 +39,7 @@ export function DocsSearchDialog(props: { set: DocsSet; locale: Locale }) {
             aria-haspopup="listbox"
             aria-controls="docs-search-results"
             aria-autocomplete="list"
-            aria-label={i18n.t("site.search.label")}
+            aria-label={"Search"}
             placeholder={i18n.t(props.set.id === "v1" ? "docs.search.v1" : "docs.search.dialog")}
             autocomplete="off"
             autocapitalize="off"
@@ -50,16 +50,16 @@ export function DocsSearchDialog(props: { set: DocsSet; locale: Locale }) {
           <button type="button" data-slot="close" tabindex={-1}>
             <span data-slot="esc">
               <span aria-hidden="true">Esc</span>
-              <span data-slot="sr-only">{i18n.t("site.search.close")}</span>
+              <span data-slot="sr-only">{"Close search"}</span>
             </span>
-            <span data-slot="cancel">{i18n.t("common.cancel")}</span>
+            <span data-slot="cancel">{"Cancel"}</span>
           </button>
         </div>
         <div
           data-slot="results"
           id="docs-search-results"
           role="listbox"
-          aria-label={i18n.t("site.search.resultsLabel")}
+          aria-label={"Results"}
         />
       </div>
     </div>

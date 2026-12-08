@@ -7,7 +7,10 @@ export const CHANNEL: Channel = raw === "local" || raw === "dev" || raw === "bet
 
 export const VERSION = app.isPackaged ? app.getVersion() : (process.env.OPENCODE_VERSION ?? app.getVersion())
 
-const identity = resolveIdentity(CHANNEL, app.isPackaged, process.env.QCODE_DESKTOP_DEV === "1")
+export const QCODE_RELEASE = import.meta.env.QCODE_DESKTOP_RELEASE === true
+export const QCODE_DESKTOP = QCODE_RELEASE || (!app.isPackaged && process.env.QCODE_DESKTOP_DEV === "1")
+
+const identity = resolveIdentity(CHANNEL, app.isPackaged, QCODE_DESKTOP, QCODE_RELEASE)
 
 export const APP_NAME = identity.appName
 

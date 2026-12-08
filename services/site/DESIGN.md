@@ -129,13 +129,10 @@ Motion decisions follow Emil Kowalski's skills ([emilkowalski/skills](https://gi
 - Trap focus in dialogs and sheets, and restore it on close. → [Bottom sheet](/dev/components#sheet)
 - Let single-key shortcuts skip text fields and modified keys.
 
-## i18n and RTL
+## Language
 
-- Put new copy in `src/i18n/en.ts` (or `src/i18n/content`), never hard-coded in a component.
-- Name a key in full where the page shows it (`i18n.t("home.hero.title")`, or a template that starts it, such as `` `site.theme.${name}` ``): each page's browser bundle gets only the keys its code names (`script/i18n-slices.ts`).
-- Follow the translators' rules in `.opencode/agent/translator.md` (keep names, params, code and prices; stay within 140% in tight places), and check a locale with `bun src/i18n/check.ts <locale>`.
-- Lay out with logical properties (`padding-inline-start`, `inset-inline-end`), never left and right; the site ships 17 locales with right to left.
-- Keep the locale prefix on internal links with `language.route()`; it leaves the docs, the Console and the English-only pages unprefixed (`localized` in `src/lib/language.ts`).
+- The site is English only. Write copy directly as English strings where practical.
+- Keep existing internal links and docs routes working when changing copy or navigation.
 
 ## Options and flags
 

@@ -112,7 +112,7 @@ export function ArcadeLayers(props: { ref: (element: HTMLDivElement) => void; re
           sizes="100vw"
           width="2752"
           height="1536"
-          alt={i18n.t("site.arcade.alt")}
+          alt={"An abandoned arcade at night. One cabinet's screen still glows, reading 404, and a token lies on the floor in front of it."}
         />
       </picture>
       <canvas ref={canvas} data-slot="layer-light" width="1376" height="768" aria-hidden="true" />

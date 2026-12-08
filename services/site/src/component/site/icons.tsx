@@ -98,7 +98,7 @@ export function ExternalArrow() {
 /** Tells screen readers that a `target="_blank"` link opens a new tab; hidden on screen. */
 export function NewTab() {
   const i18n = useI18n()
-  return <span data-slot="sr-only">{i18n.t("site.newTabSuffix")}</span>
+  return <span data-slot="sr-only">{" (opens in a new tab)"}</span>
 }
 
 export function Chevron() {

@@ -5,20 +5,17 @@
 - This folder is the docs on the site: content, components, styles, build and serving. Keep docs code here; the site's shared files only plug it in (`vite.config.ts`, `src/middleware.ts`, `script/build.ts`, `cloudflare.config.ts`).
 - The docs are two sets (`config.ts` `docsSets`), each with its own mount path, MDX folder, files and search index, and one renderer, stylesheet and script: the V2 docs at `/docs` (`content/`), and the V1 docs at `/v1/docs`, in their old Starlight app's MDX (`v1/content`, in 18 languages). `remark-starlight.ts` turns Starlight's syntax into these components, `lib/v1-navigation.ts` is the V1 sidebar and languages, and V1 pages are noindex with a notice that links the latest docs.
 - Content lives in `content/` as MDX. A file's path is its URL: `content/cli/keybinds.mdx` is `/docs/cli/keybinds/`. Other repositories read some of these files by path, so don't move them without checking.
-- `lib/navigation.ts` is the source of truth for header sections and sidebar ordering.
+- `lib/navigation.ts` defines header sections and curated sidebar ordering. Unlisted English MDX pages are added automatically to the closest matching group using their frontmatter title; root pages fall into the first group. Adding or removing a file restarts the development server to refresh routes.
 - `frontmatter.ts` is the frontmatter schema; a page that doesn't match it fails the build.
 - `config.ts` holds each set's mount path (`/docs/`) and the names of its own files beside the pages (`files`: `_build`, `assets`, `pagefind`, `llms.txt`, …), which no page may use. Build URLs from it (`docsHref`), never from the site's base. MDX reads it as `import.meta.env.BASE_URL`.
 - Keep internal Markdown links docs-root-relative, for example `/config`; `remark-links.ts` adds `/docs`.
 - Components used in MDX are registered in `document.tsx`. Named slots work as in Astro: `<div slot="go">` inside a component becomes that slot's content (`remark-slots.ts`, `components/Slot.tsx`).
 
-## Languages
+## Language
 
-- The latest docs use the site's languages (`lib/language.ts`): English at `/docs/<slug>/`, every other language at `/<locale>/docs/<slug>/`. The V1 docs keep their own folders and URLs (`/v1/docs/ja/...`).
-- A translation is `content/<locale>/<same path>.mdx`. A language without one renders the English page in its chrome, with a "not translated yet" notice; those pages canonicalise to English and stay out of that language's hreflang and sitemap entries (`route.ts`, `render.tsx`, `lib/sitemap.ts`). A translation with no English page is skipped with a warning, never a failed build (`content.ts`).
-- A translated page reuses the English page's heading ids in order (`rehype-headings.ts`, `vite.ts`), so `#anchors` work in every language. Keep the English heading structure (order, depth and count) when translating. A translation whose heading depths no longer match is stale: the build warns, the page shows the English fallback with the notice, and it is left out of hreflang and the sitemap until it matches (`lib/heading-structure.ts`).
-- Links in content stay docs-root-relative (`/config`): `remark-links.ts` prefixes the page's language, and the Markdown twins do too. Sidebar, pagination, the section links, the language picker and the footer follow the page's language.
-- Every language is prerendered (`script/build.ts`), with its own Pagefind index beside its pages. `docs.translation.missing` in `src/i18n/<locale>.ts` is the fallback notice.
-- Check translations from `services/site` with `bun src/docs/script/check-translations.ts [locale ...] [--stamp]`; stamps live in `src/docs/i18n/stamps/<locale>.json`. The translator subagent (`.opencode/agent/translator.md`) has the page rules and review checklist; `src/docs/i18n/glossary.md` has the shared rules and an index of each language's glossaries in `src/docs/i18n/glossary/<locale>.md`.
+- The site and docs are English only. Keep documentation content in `content/` as English MDX.
+- Old language-prefixed docs URLs redirect to their English equivalents.
+- Write copy directly as English strings where practical. Shared dynamic copy may still use the English dictionary.
 
 ## Rendering
 

@@ -57,7 +57,7 @@ export function PhoneFeatures(props: { features: readonly Feature[]; listID: str
           aria-controls={props.listID}
           onClick={toggle}
         >
-          {expanded() ? i18n.t("home.features.fewer") : i18n.t("home.features.all", { count: props.features.length })}
+          {expanded() ? "Show fewer features" : `Show all ${String((props.features.length) ?? "{{count}}")} features`}
           <Chevron />
         </button>
       </Show>
@@ -86,7 +86,7 @@ export function PhoneFeatures(props: { features: readonly Feature[]; listID: str
 
       <Show when={import.meta.env.DEV || siteSettings.phoneFeatures === "highlights"}>
         <p data-slot="also">
-          <span>{i18n.t("home.features.also")}</span>{" "}
+          <span>{"Also"}</span>{" "}
           <For each={rest()}>
             {(feature, index) => (
               <>
@@ -101,7 +101,7 @@ export function PhoneFeatures(props: { features: readonly Feature[]; listID: str
       </Show>
 
       <Show when={import.meta.env.DEV || siteSettings.phoneFeatures === "highlights + list"}>
-        <ul data-slot="index" aria-label={i18n.t("home.features.more")}>
+        <ul data-slot="index" aria-label={"More features"}>
           <For each={rest()}>
             {(feature) => (
               <li>
@@ -119,7 +119,7 @@ export function PhoneFeatures(props: { features: readonly Feature[]; listID: str
         <div data-slot="deck">
           <ul
             ref={deck}
-            aria-label={i18n.t("site.product.features")}
+            aria-label={"Features"}
             onScroll={(event) => setCard(Math.round(scrollStart(event.currentTarget) / step()))}
           >
             <For each={cards()}>

@@ -1,18 +1,18 @@
 ---
 title: "CLI intro"
-description: "Start the OpenCode terminal interface, run prompts from scripts and CI, and manage the shared background service."
+description: "Start the qcode terminal interface, run prompts from scripts and CI, and manage the shared background service."
 ---
 
 Run the CLI in a project to open the full-screen terminal interface:
 
 ```bash
-opencode
+qcode
 ```
 
 Pass a directory to work in a different project:
 
 ```bash
-opencode ~/code/my-project
+qcode ~/code/my-project
 ```
 
 Suggested terminals:
@@ -22,49 +22,57 @@ Suggested terminals:
 - [Alacritty](https://alacritty.org)
 - [Kitty](https://sw.kovidgoyal.net/kitty/)
 
+Suggested terminals for MacOS:
+
+- [iTerm2](https://www.iterm2.com)
+
+Suggested terminal fonts:
+
+- **SF Mono by Apple**
+
 Truecolor support gives themes their most accurate colors; terminals without it use an approximation of the available
 palette.
 
 ## Automation
 
-Use `opencode run` to submit a prompt without opening the interactive interface. It is designed for scripts, CI jobs, and
+Use `qcode run` to submit a prompt without opening the interactive interface. It is designed for scripts, CI jobs, and
 other workflows that need model output directly in the terminal.
 
 ```bash
-opencode run "Explain this repository"
+qcode run "Explain this repository"
 ```
 
 ## Mini
 
-Use `opencode mini` to start OpenCode's minimal interactive interface instead of the full-screen TUI.
+Use `qcode mini` to start qcode's minimal interactive interface instead of the full-screen TUI.
 
 ```bash
-opencode mini
+qcode mini
 ```
 
-Run `opencode mini --help` to see its session, model, agent, prompt, and replay options.
+Run `qcode mini --help` to see its session, model, agent, prompt, and replay options.
 
 ## Background service
 
-By default, OpenCode discovers or starts one shared background server for your user account. Every local OpenCode client
+By default, qcode discovers or starts one shared background server for your user account. Every local qcode client
 connects to that server, which owns sessions, configuration, integrations, permissions, and tool execution.
 
 Use `--standalone` to run with a private server, or `--server` to connect to a specific server URL:
 
 ```bash
-opencode --standalone
-opencode --server http://localhost:4096
+qcode --standalone
+qcode --server http://localhost:4096
 ```
 
 To make private servers the default for CLI commands instead of starting the shared service, disable it:
 
 ```bash
-opencode service set disabled true
-opencode
+qcode service set disabled true
+qcode
 ```
 
-This stops the running background service. `--server` still connects to an explicitly selected server; `opencode service start`
-can still start the shared service explicitly. To return to automatic service use, run `opencode service unset disabled`.
+This stops the running background service. `--server` still connects to an explicitly selected server; `qcode service start`
+can still start the shared service explicitly. To return to automatic service use, run `qcode service unset disabled`.
 Pairing requires the shared service and is unavailable while it is disabled.
 
 See [Troubleshooting](/troubleshooting) for shared service diagnostics and the [API reference](/api) for server endpoints.
@@ -74,8 +82,8 @@ See [Troubleshooting](/troubleshooting) for shared service diagnostics and the [
 Print a specific local path for use with other tools:
 
 ```bash
-opencode debug paths db
-sqlite3 "$(opencode debug paths db)"
+qcode debug paths db
+sqlite3 "$(qcode debug paths db)"
 ```
 
 The optional selector accepts `db`, `home`, `data`, `config`, `cache`, `state`, `tmp`, `bin`, `log`, or `repos` and prints
@@ -85,7 +93,7 @@ resolve under the data directory, and `:memory:` is printed as-is. This command 
 Omit the selector to show all paths with labels:
 
 ```bash
-opencode debug paths
+qcode debug paths
 ```
 
 ## Uninstall
@@ -93,11 +101,11 @@ opencode debug paths
 Preview the files and installation that will be removed:
 
 ```bash
-opencode uninstall --dry-run
+qcode uninstall --dry-run
 ```
 
-Run `opencode uninstall` to confirm removal. OpenCode stops registered background services and persistent terminals before
-removing the global cache directory, which is shared by OpenCode versions and channels. Session data, configuration, and
+Run `qcode uninstall` to confirm removal. qcode stops registered background services and persistent terminals before
+removing the global cache directory, which is shared by qcode versions and channels. Session data, configuration, and
 state are never removed.
 
 - `--force` (`-f`) skips confirmation; use it for noninteractive removal.

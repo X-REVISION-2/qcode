@@ -212,12 +212,12 @@ function shrink(slug: PageSlug, page: CardPage, saved: Scroll | undefined, go: (
  * bar, sized by the same CSS. It shows until the carousel has arrived in full, which then takes its
  * place at the same size (products.css); no script decides any of it.
  */
-export function ProductCarouselSkeleton() {
+export function ProductCarouselSkeleton(props: { hideSdk?: boolean }) {
   const productCopy = useArea("products", productsSource)
   return (
     <div data-component="products-skeleton" data-phone-content={siteSettings.phoneCardContent} aria-hidden="true">
       <div data-slot="track">
-        <For each={deviceOrder(products)}>
+        <For each={deviceOrder(products).filter((product) => !props.hideSdk || product.slug !== "sdk")}>
           {(product) => (
             <div data-component="product-card">
               <div data-slot="media" />
@@ -237,6 +237,7 @@ export function ProductCarouselSkeleton() {
 }
 
 export function ProductCarousel(props: {
+  hideSdk?: boolean
   exclude?: ProductSlug
   header?: JSX.Element
   /** Under the cards, for the track `products-track`: the home page's previous and next (products-arrows.tsx). */
@@ -252,7 +253,7 @@ export function ProductCarousel(props: {
   onMount(() => trackScroll("/", track))
 
   // The visitor's order (Mobile first on a phone or tablet), fixed at the first render.
-  const order = deviceOrder(products)
+  const order = deviceOrder(products).filter((product) => !props.hideSdk || product.slug !== "sdk")
 
   // The resting frames of the cards on the first screen: the first two on every width (a phone shows
   // the second's edge), the third and fourth where the carousel has room for them.
@@ -279,7 +280,7 @@ export function ProductCarousel(props: {
       data-tone={siteSettings.cardTone}
       data-card-info={siteSettings.cardInfo}
       data-phone-content={siteSettings.phoneCardContent}
-      aria-label={i18n.t("site.products.label")}
+      aria-label={"Products"}
     >
       {/* The home page writes carouselCss() ahead of its hero, which the cards' width sizes too. */}
       {/* On the home page the cards' resting frames are the largest things above the fold: fetched with
@@ -306,7 +307,7 @@ export function ProductCarousel(props: {
       </Show>
       {/* The cards' titles are h3s; on the home page nothing visible heads them. */}
       <Show when={!props.exclude}>
-        <h2 data-slot="sr-only">{i18n.t("site.products.label")}</h2>
+        <h2 data-slot="sr-only">{"Products"}</h2>
       </Show>
       {props.header}
       <div data-slot="track" id="products-track" ref={track}>
@@ -319,7 +320,7 @@ export function ProductCarousel(props: {
                 data-product={product.slug}
                 aria-label={
                   "isNew" in product && product.isNew && siteSettings.productBadges === "show"
-                    ? `${productCopy()[product.slug].name}, ${i18n.t("home.banner.badge")}`
+                    ? `${productCopy()[product.slug].name}, ${"New"}`
                     : productCopy()[product.slug].name
                 }
                 onClick={(event) => grow(event, navigate, track?.getBoundingClientRect())}
@@ -328,7 +329,7 @@ export function ProductCarousel(props: {
                 {...heroPosterSets(product.slug)}
               >
                 <Show when={"isNew" in product && product.isNew}>
-                  <span data-slot="badge">{i18n.t("home.banner.badge")}</span>
+                  <span data-slot="badge">{"New"}</span>
                 </Show>
                 {/* Only the chosen video set; until its resting frame paints the card is a grey rectangle. */}
                 <Show when={productVideo(siteSettings.productVideos, product.slug, "portrait", language.locale())}>
@@ -362,7 +363,7 @@ export function ProductCarousel(props: {
               href={extensions.href}
               target="_blank"
               data-slot="media"
-              aria-label={i18n.t("site.newTab", { label: extensionCardCopy().name })}
+              aria-label={`${String((extensionCardCopy().name) ?? "{{label}}")} (opens in a new tab)`}
             />
             <h3>
               <a href={extensions.href} target="_blank">
@@ -466,11 +467,11 @@ export function ProductGrid() {
       data-design="buttonHover productButton cardTone cardInfo cardVideo cardHover cardHoverEntry productBadges mobileCover mobileOrbShade cardLoopSpeed cardVideoCut cardTransition cardGrowDuration cardShrinkDuration cardEasing"
       data-tone={siteSettings.cardTone}
       data-card-info={siteSettings.cardInfo}
-      aria-label={i18n.t("site.products.gridLabel")}
+      aria-label={"OpenCode products"}
     >
       <style>{carouselCss()}</style>
       {/* The cards' titles are h3s; nothing visible heads them under the page's h1. */}
-      <h2 data-slot="sr-only">{i18n.t("site.products.label")}</h2>
+      <h2 data-slot="sr-only">{"Products"}</h2>
       {/* Markup order stays the default; products-order.tsx sets each card's grid `order`. */}
       <div data-slot="grid" ref={sortableProducts} data-sortable={designMode() ? "" : undefined}>
         <For each={deviceOrder(productPages)}>
@@ -482,7 +483,7 @@ export function ProductGrid() {
                 data-product={product.slug}
                 aria-label={
                   "isNew" in product && product.isNew && siteSettings.productBadges === "show"
-                    ? `${productCopy()[product.slug].name}, ${i18n.t("home.banner.badge")}`
+                    ? `${productCopy()[product.slug].name}, ${"New"}`
                     : productCopy()[product.slug].name
                 }
                 data-empty={pageMedia(siteSettings.productVideos, product.slug, "portrait") ? undefined : ""}
@@ -492,7 +493,7 @@ export function ProductGrid() {
                 {...heroPosterSets(product.slug)}
               >
                 <Show when={"isNew" in product && product.isNew}>
-                  <span data-slot="badge">{i18n.t("home.banner.badge")}</span>
+                  <span data-slot="badge">{"New"}</span>
                 </Show>
                 <Show when={pageMedia(siteSettings.productVideos, product.slug, "portrait", language.locale())}>
                   {(media) => (
@@ -850,7 +851,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
       {/* One text node with the OS inside, so its leading space survives the button's flex layout;
           the inline card layouts hide the OS to fit the button beside the title. */}
       <span>
-        <Show when={os()} fallback={i18n.t("download.action.download")}>
+        <Show when={os()} fallback={"Download"}>
           {(value) => <Marked text={i18n.t("site.action.forOs", { os: value() })} slots={{ os: "for-os" }} />}
         </Show>
       </span>
@@ -863,11 +864,11 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
     <a
       href={item.href}
       data-component="site-button"
-      {...betaLink(item, i18n.t("site.newTab", { label: i18n.t("site.action.forOsBeta", { os: item.device }) }))}
+      {...betaLink(item, i18n.t("site.newTab", { label: `Download for ${String((item.device) ?? "{{os}}")}, Apple TestFlight beta` }))}
     >
       <PlatformIcon platform={item.platform} />
       <span>
-        <Marked text={i18n.t("site.action.forOs", { os: item.device })} slots={{ os: "for-os" }} />
+        <Marked text={`Download[ for ${String((item.device) ?? "{{os}}")}](os)`} slots={{ os: "for-os" }} />
       </span>
     </a>
   )
@@ -893,12 +894,12 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
       type="button"
       data-component="site-button"
       aria-disabled="true"
-      aria-label={i18n.t("site.action.comingSoonFor", { os: item.device })}
+      aria-label={`${String((item.device) ?? "{{os}}")}, coming soon`}
     >
       <PlatformIcon platform={item.platform} />
       <span>
         {item.device}
-        <span data-slot="soon"> · {i18n.t("site.action.comingSoon")}</span>
+        <span data-slot="soon"> · {"Coming soon"}</span>
       </span>
     </button>
   )
@@ -975,7 +976,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                 hidden={!open()}
                 id={menuID}
                 role="menu"
-                aria-label={i18n.t("site.action.desktopDownloads")}
+                aria-label={"Desktop downloads"}
                 onKeyDown={moveFocus}
               >
                 {buildItems()}
@@ -995,7 +996,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                   type="button"
                   data-component="site-button"
                   data-slot="split-toggle"
-                  aria-label={i18n.t("site.action.moreDesktopDownloads")}
+                  aria-label={"More Desktop downloads"}
                   aria-haspopup="menu"
                   aria-expanded={open() ? "true" : "false"}
                   aria-controls={menuID}
@@ -1009,7 +1010,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                     hidden={!open()}
                     id={menuID}
                     role="menu"
-                    aria-label={i18n.t("site.action.desktopDownloads")}
+                    aria-label={"Desktop downloads"}
                     onKeyDown={moveFocus}
                   >
                     {buildItems()}
@@ -1037,7 +1038,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                 type="button"
                 data-component="site-button"
                 data-slot="split-toggle"
-                aria-label={i18n.t("site.action.moreMobileApps")}
+                aria-label={"More mobile apps"}
                 aria-haspopup="menu"
                 aria-expanded={open() ? "true" : "false"}
                 aria-controls={menuID}
@@ -1051,7 +1052,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                   hidden={!open()}
                   id={menuID}
                   role="menu"
-                  aria-label={i18n.t("site.action.mobileApps")}
+                  aria-label={"Mobile apps"}
                   onKeyDown={moveFocus}
                 >
                   <For each={stores}>
@@ -1065,7 +1066,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                             role="menuitem"
                             {...betaLink(
                               item,
-                              i18n.t("site.newTab", { label: i18n.t("site.action.storeBeta", { os: item.device }) }),
+                              i18n.t("site.newTab", { label: `${String((item.device) ?? "{{os}}")}, Apple TestFlight beta` }),
                             )}
                           >
                             {storeRow(item)}
@@ -1077,13 +1078,13 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                           role="menuitem"
                           tabIndex={-1}
                           aria-disabled="true"
-                          aria-label={i18n.t("site.action.comingSoonFor", { os: item.device })}
+                          aria-label={`${String((item.device) ?? "{{os}}")}, coming soon`}
                         >
                           <PlatformIcon platform={item.platform} />
                           <span data-slot="label" dir="auto">
                             {item.device}
                           </span>
-                          <span data-slot="status">{i18n.t("site.action.comingSoon")}</span>
+                          <span data-slot="status">{"Coming soon"}</span>
                         </span>
                       </Show>
                     )}
@@ -1109,7 +1110,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
               aria-controls={menuID}
               onClick={toggle}
             >
-              {props.slug === "mobile" ? i18n.t("download.action.download") : i18n.t("download.action.install")}
+              {props.slug === "mobile" ? "Download" : "Install"}
               <Chevron />
             </button>
             <Show when={open() || staticRender()}>
@@ -1118,7 +1119,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                 id={menuID}
                 role="menu"
                 aria-label={
-                  props.slug === "mobile" ? i18n.t("site.action.mobileApps") : i18n.t("site.action.installCommands")
+                  props.slug === "mobile" ? "Mobile apps" : "Install commands"
                 }
                 hidden={!open()}
                 onKeyDown={moveFocus}
@@ -1134,7 +1135,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                           role="menuitem"
                           {...betaLink(
                             store,
-                            i18n.t("site.newTab", { label: i18n.t("site.action.storeBeta", { os: store.device }) }),
+                            i18n.t("site.newTab", { label: `${String((store.device) ?? "{{os}}")}, Apple TestFlight beta` }),
                           )}
                         >
                           {storeRow(store)}
@@ -1158,10 +1159,10 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                         <span data-slot="command">{item.command}</span>
                         <span data-slot="status" aria-live="polite">
                           <span data-slot="idle" aria-hidden={copied() === item.id}>
-                            {i18n.t("site.action.copy")}
+                            {"Copy"}
                           </span>
                           <span data-slot="done" aria-hidden={copied() !== item.id}>
-                            {i18n.t("site.action.copied")}
+                            {"Copied"}
                           </span>
                         </span>
                       </button>
@@ -1182,10 +1183,10 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
             name="product"
             label={
               kind() === "builds"
-                ? i18n.t("site.action.desktopDownloads")
+                ? "Desktop downloads"
                 : kind() === "installs"
-                  ? i18n.t("site.action.installCommands")
-                  : i18n.t("site.action.mobileApps")
+                  ? "Install commands"
+                  : "Mobile apps"
             }
             control={(control) => (sheetControl = control)}
           >
@@ -1222,7 +1223,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                           <span data-slot="method">{item.id}</span>
                           <span data-slot="command">{item.command}</span>
                           <span data-slot="status" aria-live="polite">
-                            {copied() === item.id ? i18n.t("site.action.copied") : i18n.t("site.action.copy")}
+                            {copied() === item.id ? "Copied" : "Copy"}
                           </span>
                         </button>
                       </li>
@@ -1244,7 +1245,7 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                               on:click={() => sheetControl?.close()}
                               {...betaLink(
                                 item,
-                                i18n.t("site.newTab", { label: i18n.t("site.action.storeBeta", { os: item.device }) }),
+                                i18n.t("site.newTab", { label: `${String((item.device) ?? "{{os}}")}, Apple TestFlight beta` }),
                               )}
                             >
                               {storeRow(item)}
@@ -1255,13 +1256,13 @@ export function ProductAction(props: { slug: PageSlug; split?: boolean; both?: b
                             type="button"
                             data-slot="row"
                             aria-disabled="true"
-                            aria-label={i18n.t("site.action.comingSoonFor", { os: item.device })}
+                            aria-label={`${String((item.device) ?? "{{os}}")}, coming soon`}
                           >
                             <PlatformIcon platform={item.platform} />
                             <span data-slot="label" dir="auto">
                               {item.device}
                             </span>
-                            <span data-slot="status">{i18n.t("site.action.comingSoon")}</span>
+                            <span data-slot="status">{"Coming soon"}</span>
                           </button>
                         </Show>
                       </li>
@@ -1315,7 +1316,7 @@ export function InstallTabs() {
 
   return (
     <div data-component="install-tabs">
-      <div data-slot="tabs" role="tablist" aria-label={i18n.t("site.action.installMethod")}>
+      <div data-slot="tabs" role="tablist" aria-label={"Install method"}>
         <For each={installs}>
           {(item, index) => (
             <button
@@ -1348,7 +1349,7 @@ export function InstallTabs() {
           {installs[selected()].command}
         </code>
         <button type="button" data-slot="copy" aria-live="polite" onClick={copy}>
-          {copied() ? i18n.t("site.action.copied") : i18n.t("site.action.copy")}
+          {copied() ? "Copied" : "Copy"}
         </button>
       </div>
     </div>

@@ -153,18 +153,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     description: "settings.experimental.row.newTimeline.description",
     keywords: "new timeline redesign activity explored edited ran grouping status",
   },
-  // Matches questionComposerAvailable in settings/model.tsx; that module is too heavy to import here.
-  ...(import.meta.env?.VITE_OPENCODE_CHANNEL === "local" || import.meta.env?.VITE_OPENCODE_CHANNEL === "dev"
-    ? [
-        {
-          tab: "experimental",
-          label: "settings.experimental.row.questionComposer.title",
-          target: "settings-question-composer",
-          description: "settings.experimental.row.questionComposer.description",
-          keywords: "question answers keyboard dock composer custom answer",
-        } satisfies Entry<SettingsRootTab>,
-      ]
-    : []),
+  {
+    tab: "experimental",
+    label: "settings.experimental.row.automations.title",
+    target: "settings-automations",
+    description: "settings.experimental.row.automations.description",
+    keywords: "automations schedules timers cron watches events",
+  },
+  {
+    tab: "experimental",
+    label: "settings.experimental.row.newQuestionUI.title",
+    target: "settings-new-question-ui",
+    description: "settings.experimental.row.newQuestionUI.description",
+    keywords: "question answers keyboard dock redesign",
+  },
   {
     tab: "experimental",
     label: "settings.experimental.row.tabGroups.title",
@@ -296,7 +298,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },
-  { tab: "models", label: "settings.models.title", keywords: "model picker visibility" },
+  { tab: "models", label: "settings.models.title", keywords: "model picker visibility fallback quota usage limit" },
   { tab: "extensions", label: "settings.tab.extensions" },
   {
     tab: "extensions",

@@ -65,11 +65,11 @@ export function ProviderLogos() {
       data-component="provider-logos"
       data-variant={siteSettings.providerLogos}
       data-design="providerLogos"
-      aria-label={i18n.t("home.providers.aria")}
+      aria-label={"Model providers"}
     >
       <div data-slot="row">{list(providerMarks.slice(0, 10))}</div>
       <p data-slot="inline">
-        <For each={marks(i18n.t("home.providers.inline"))}>
+        <For each={marks("Use [list](list) or any of 200+ more models.")}>
           {(part) => (part.mark === "list" ? pairs() : part.text)}
         </For>
       </p>
@@ -77,7 +77,7 @@ export function ProviderLogos() {
         {list(providerMarks)}
         <p>
           <Rich
-            value={rich(i18n.t("home.providers.grid"), {
+            value={rich("200+ providers through [models.dev](modelsdev), and local models. [Connect a provider](providers)", {
               modelsdev: "https://models.dev",
               providers: docsUrl("/providers/"),
             })}

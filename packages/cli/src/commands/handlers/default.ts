@@ -16,6 +16,7 @@ import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
+import { StartupPrompt } from "../../startup-prompt"
 
 export default Runtime.handler(Commands, (input) =>
   Effect.gen(function* () {
@@ -37,6 +38,7 @@ export default Runtime.handler(Commands, (input) =>
     }
     const preflight = UpdatePreflight.make()
     yield* Effect.addFinalizer(() => Effect.promise(() => preflight.close()))
+    if (StartupPrompt.active) yield* Effect.addFinalizer(() => Effect.promise(() => StartupPrompt.close()))
     const serviceStarts = yield* Queue.unbounded<{
       readonly reason: "missing" | "version-mismatch"
       readonly previousVersion?: string
@@ -52,6 +54,7 @@ export default Runtime.handler(Commands, (input) =>
       mismatch: "replace",
       onStart: (reason, previousVersion) => {
         Queue.offerUnsafe(serviceStarts, { reason, previousVersion })
+        if (StartupPrompt.active) return
         if (reason === "version-mismatch" && preflight.begin(previousVersion)) return
         process.stderr.write(
           reason === "version-mismatch"
@@ -157,7 +160,7 @@ export default Runtime.handler(Commands, (input) =>
         prepare: (spec, install = true) => runPromise(install ? npm.add(spec) : npm.resolve(spec)),
       },
       environment: requestedServer === undefined ? Env.session() : undefined,
-      terminalHandoff: () => preflight.finish(),
+      terminalHandoff: async () => StartupPrompt.handoff() ?? preflight.finish(),
       log: (level, message, tags) => {
         const effect =
           level === "debug"

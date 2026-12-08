@@ -17,6 +17,7 @@ import { PluginHooks } from "../plugin/hooks.js"
 import { Skill } from "../skill.js"
 import { SessionBlob } from "./blob.js"
 import { AttachmentError, SkillNotFoundError } from "./error.js"
+import { referencePattern } from "./knowledge-reference.js"
 import { SessionStored } from "./stored.js"
 
 // Image types the resizer can decode; others such as HEIC and AVIF go to the provider unchanged.
@@ -111,7 +112,7 @@ const materializeAttachment = Effect.fn("SessionPrompt.materializeAttachment")(f
   const resolved = input.uri.startsWith("data:")
     ? {
         bytes: yield* decodeDataURL(input.uri, label),
-        source: input.source ?? { type: "inline" as const },
+        source: input.source ?? snapshotSource(input.uri),
         start: undefined,
         end: undefined,
         name: undefined,
@@ -227,6 +228,13 @@ const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 // A data URL is the whole file; errors and logs must name the attachment, not echo its bytes.
 function attachmentLabel(input: PromptInput.FileAttachment) {
   return input.name ?? (input.uri.startsWith("data:") ? "inline attachment" : input.uri)
+}
+
+function snapshotSource(uri: string) {
+  const reference = /^data:text\/plain;qcode-ref=([^;,]+);base64,/.exec(uri)?.[1]
+  return reference && referencePattern.test(reference)
+    ? { type: "uri" as const, uri: `qcode-knowledge:${reference}` }
+    : { type: "inline" as const }
 }
 
 function decodeDataURL(uri: string, label: string) {

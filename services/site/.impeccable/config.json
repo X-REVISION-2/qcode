@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/routes/index.css"
+        ],
+        "createdAt": "2026-11-30T18:49:12.005Z",
+        "reason": "User requested gradients on the logo-font headings."
+      }
+    ]
+  }
+}

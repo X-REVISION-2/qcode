@@ -65,9 +65,9 @@ export function ChangelogUnavailable() {
   const i18n = useI18n()
   return (
     <p data-slot="lead">
-      {i18n.t("changelog.unavailable")}{" "}
+      {"Couldn't load the changelog right now."}{" "}
       <a href={`${config.github.repoUrl}/releases`} target="_blank" rel="noopener noreferrer">
-        {i18n.t("changelog.viewReleases")}
+        {"See releases on GitHub"}
         <ExternalArrow />
       </a>
     </p>
@@ -138,9 +138,9 @@ export function ChangelogToolbar(props: { view: ChangelogView }) {
       data-filters={siteSettings.changelogFilters === "all headings" ? "headings" : "areas"}
       data-design="changelogFilters"
     >
-      <nav ref={nav} data-slot="filter" aria-label={i18n.t("changelog.filter.label")}>
+      <nav ref={nav} data-slot="filter" aria-label={"Filter by area"}>
         <a href={href([])} aria-current={props.view.filter.length === 0 ? "true" : undefined}>
-          {i18n.t("changelog.filter.all")}
+          {"All areas"}
         </a>
         <For each={siteSettings.changelogFilters === "all headings" ? props.view.headings : props.view.areas}>
           {(area) => (
@@ -162,22 +162,22 @@ function ChangelogSubscribe(props: { filter: string[] }) {
   return (
     <div data-slot="subscribe">
       <SiteMenu
-        label={i18n.t("changelog.subscribe")}
+        label={"Subscribe"}
         align="end"
         trigger={
           <>
-            {i18n.t("changelog.subscribe")}
+            {"Subscribe"}
             <Chevron />
           </>
         }
         items={[
           {
-            label: i18n.t("changelog.subscribe.rss"),
+            label: "RSS feed",
             href: language.route(`/changelog.xml${changelogQuery({ filter: props.filter })}`),
             external: true,
           },
-          { label: i18n.t("changelog.subscribe.github"), href: `${config.github.repoUrl}/releases`, external: true },
-          { label: i18n.t("changelog.subscribe.x"), href: config.social.twitter, external: true },
+          { label: "Watch releases on GitHub", href: `${config.github.repoUrl}/releases`, external: true },
+          { label: "Follow @opencode on X", href: config.social.twitter, external: true },
         ]}
       />
     </div>
@@ -191,18 +191,18 @@ export function ChangelogPages(props: { view: ChangelogView }) {
   const href = (page: number) => language.route(`/changelog${changelogQuery({ page, filter: props.view.filter })}`)
   return (
     <Show when={props.view.pages > 1}>
-      <nav data-component="changelog-pages" aria-label={i18n.t("changelog.pages.label")}>
+      <nav data-component="changelog-pages" aria-label={"More updates"}>
         <Show when={props.view.page > 1}>
           <a href={href(props.view.page - 1)} rel="prev">
-            <span data-slot="arrow-back">←</span> {i18n.t("changelog.pages.newer")}
+            <span data-slot="arrow-back">←</span> {"Newer updates"}
           </a>
         </Show>
         <span data-slot="position">
-          {i18n.t("changelog.pages.position", { page: props.view.page, pages: props.view.pages })}
+          {`Page ${String((props.view.page) ?? "{{page}}")} of ${String((props.view.pages) ?? "{{pages}}")}`}
         </span>
         <Show when={props.view.page < props.view.pages}>
           <a href={href(props.view.page + 1)} rel="next">
-            {i18n.t("changelog.pages.older")} <span data-slot="arrow-forward">→</span>
+            {"Older updates"} <span data-slot="arrow-forward">→</span>
           </a>
         </Show>
       </nav>
@@ -320,7 +320,7 @@ function EntryCarousel(props: { slides: Slide[]; title: string }) {
   const count = () => props.slides.length
   const current = () => Math.min(index(), count() - 1)
   const go = (next: number) => setIndex((next + count()) % count())
-  const label = (slide: Slide) => slide.alt || `${i18n.t("changelog.media.video")}: ${props.title}`
+  const label = (slide: Slide) => slide.alt || `${"Video"}: ${props.title}`
   let figure!: HTMLElement
   let viewport!: HTMLDivElement
   let track!: HTMLDivElement
@@ -359,7 +359,7 @@ function EntryCarousel(props: { slides: Slide[]; title: string }) {
       data-slot="media"
       role={count() > 1 ? "region" : undefined}
       aria-roledescription={count() > 1 ? "carousel" : undefined}
-      aria-label={`${i18n.t("changelog.media.label")}: ${props.title}`}
+      aria-label={`${"Media"}: ${props.title}`}
       data-carousel={siteSettings.changelogCarousel}
       data-paused={held() || dragging() || !visible() ? "" : undefined}
       data-draggable={count() > 1 ? "" : undefined}
@@ -410,7 +410,7 @@ function EntryCarousel(props: { slides: Slide[]; title: string }) {
       </div>
       <Show when={count() > 1}>
         <div data-slot="carousel-nav">
-          <div ref={bars} data-slot="bars" role="group" aria-label={i18n.t("changelog.media.label")} onKeyDown={keys}>
+          <div ref={bars} data-slot="bars" role="group" aria-label={"Media"} onKeyDown={keys}>
             <For each={props.slides}>
               {(_, slide) => (
                 <button
@@ -432,8 +432,8 @@ function EntryCarousel(props: { slides: Slide[]; title: string }) {
           <Show when={siteSettings.changelogCarousel === "bars + arrows"}>
             <CarouselArrows
               data-slot="arrows"
-              previous={i18n.t("changelog.media.previous")}
-              next={i18n.t("changelog.media.next")}
+              previous={"Previous slide"}
+              next={"Next slide"}
               onPrevious={() => go(current() - 1)}
               onNext={() => go(current() + 1)}
             />
@@ -477,8 +477,8 @@ function EntryVideo(props: { src: string; poster?: string; label: string; playin
       <button
         type="button"
         data-slot="play"
-        aria-label={running() ? i18n.t("changelog.media.pause") : i18n.t("changelog.media.play")}
-        data-pause={staticRender() ? i18n.t("changelog.media.pause") : undefined}
+        aria-label={running() ? "Pause video" : "Play video"}
+        data-pause={staticRender() ? "Pause video" : undefined}
         onClick={() => {
           if (running()) {
             setStopped(true)
@@ -527,7 +527,7 @@ function CopyHeading(props: { href: string; hash: string; text: string }) {
     >
       <Inline text={props.text} />
       <span data-slot="copied" aria-live="polite">
-        {copied() ? i18n.t("changelog.share.copied") : ""}
+        {copied() ? "Link copied" : ""}
       </span>
     </a>
   )
@@ -575,7 +575,7 @@ export function CopyLink(props: { href: string }) {
         })
       }}
     >
-      <span aria-live="polite">{copied() ? i18n.t("changelog.share.copied") : i18n.t("changelog.share.copy")}</span>
+      <span aria-live="polite">{copied() ? "Link copied" : "Copy link"}</span>
     </button>
   )
 }
@@ -645,14 +645,14 @@ function EntryBody(props: {
       </For>
       <Show when={props.entry.hiddenFeatures > 0}>
         <a data-slot="all-highlights" href={page()}>
-          {i18n.t("changelog.highlights.all", { tag: props.entry.releases[0].tag })}
+          {`See all highlights in ${String((props.entry.releases[0].tag) ?? "{{tag}}")}`}
         </a>
       </Show>
 
       <Show when={props.entry.breaking.length > 0}>
         <section data-slot="group" data-kind="breaking">
           <Dynamic component={`h${props.level + 1}`} data-slot="group-label">
-            {i18n.t("changelog.breaking")}
+            {"Breaking changes"}
           </Dynamic>
           <For each={props.entry.breaking}>
             {(change) => (
@@ -708,7 +708,7 @@ function EntryBody(props: {
       </Show>
 
       <NoteGroup
-        title={i18n.t("changelog.improvements")}
+        title={"Improvements"}
         kind="improved"
         level={props.level + 1}
         notes={props.entry.improved}
@@ -717,7 +717,7 @@ function EntryBody(props: {
         defer={props.defer}
       />
       <NoteGroup
-        title={i18n.t("changelog.fixes")}
+        title={"Fixes"}
         kind="fixed"
         level={props.level + 1}
         notes={props.entry.fixed}
@@ -730,7 +730,7 @@ function EntryBody(props: {
         <For each={props.entry.releases}>
           {(release) => (
             <a href={release.url} target="_blank" rel="noopener noreferrer">
-              <Marked text={i18n.t("changelog.releaseOnGithub", { tag: release.tag })} slots={{ sr: "sr-only" }} />
+              <Marked text={`${String((release.tag) ?? "{{tag}}")}[ release on GitHub](sr)`} slots={{ sr: "sr-only" }} />
               <ExternalArrow />
               <NewTab />
             </a>
@@ -739,7 +739,7 @@ function EntryBody(props: {
         <CopyLink href={page()} />
         <Show when={props.level === 1}>
           <a href={share()} target="_blank" rel="noopener noreferrer">
-            {i18n.t("changelog.share.x")}
+            {"Share on X"}
             <NewTab />
           </a>
         </Show>
@@ -766,7 +766,7 @@ function NoteGroup(props: {
   const i18n = useI18n()
   const more = (href: string, count: number) => (
     <a data-slot="show-more" href={href}>
-      {i18n.t("changelog.list.more", { count })}
+      {`${String((count) ?? "{{count}}")} more`}
       <span data-slot="sr-only"> {props.title.toLowerCase()}</span>
     </a>
   )

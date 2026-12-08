@@ -77,19 +77,11 @@ const components = {
 // language's strings (the latest docs' site languages; the V1 docs have the site's languages and
 // Bosnian, src/i18n/bs.ts) with their {{params}} filled in (as ~/i18n's interpolate), without the
 // site's language loader.
-const dicts = import.meta.glob<typeof dict>("../i18n/{ar,br,bs,da,de,es,fr,it,ja,ko,no,pl,ru,th,tr,uk,zh,zht}.ts", {
-  eager: true,
-  import: "dict",
+export const docsI18n = (_locale?: Locale | V1Locale) => ({
+  t: (key: keyof typeof dict, params?: Record<string, string | number>) =>
+    dict[key].replace(/\{\{(\w+)\}\}/g, (raw, name: string) => String(params?.[name] ?? raw)),
+  translated: () => true,
 })
-export const docsI18n = (locale?: Locale | V1Locale) => {
-  const path = typeof locale === "string" ? locale : (locale?.site ?? locale?.path)
-  const table = dicts[`../i18n/${path}.ts`] ?? dict
-  return {
-    t: (key: keyof typeof dict, params?: Record<string, string | number>) =>
-      table[key].replace(/\{\{(\w+)\}\}/g, (raw, name: string) => String(params?.[name] ?? raw)),
-    translated: () => true,
-  }
-}
 
 // A Markdown link on a V1 page, with its anchor where it is on the page it goes to.
 const link = (anchor: (href: string) => string) => (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement>) => (

@@ -57,7 +57,7 @@ export function LanguagePicker(props: { align?: "left" | "right" } = {}) {
           type="button"
           popovertarget={menuId}
           aria-expanded={open() ? "true" : "false"}
-          aria-label={`${i18n.t("nav.language")}: ${language.label(language.locale())}`}
+          aria-label={`${"Language"}: ${language.label(language.locale())}`}
           style={{ "anchor-name": anchor }}
           on:click={(event) => {
             if (!prefersSheet()) return
