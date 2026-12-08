@@ -8,6 +8,7 @@ import { currentTranslation } from "./lib/heading-structure"
 import {
   docsHref,
   docsLanguageAlternates,
+  docsNavigation,
   docsLocaleHref,
   docsSectionTitles,
   docsSections,
@@ -16,6 +17,7 @@ import {
 import { renderSitemap } from "./lib/sitemap"
 import { latestHref, v1Href, v1Locales, v1Page, v1Section, v1Slug, type V1Locale } from "./lib/v1-navigation"
 
+import { renderLlmsTxt } from "./lib/llms"
 export { renderLlmsTxt } from "./lib/llms"
 
 // The docs' renderer: script/build.ts prerenders every page with it, and the development server
@@ -89,7 +91,7 @@ export async function renderDocsPage(set: DocsSet, slug: string, assets: DocsAss
  * navigation title; only translated pages load their module here.
  */
 async function localizedSection(slug: string, locale: Locale) {
-  const section = getDocsSection(slug)
+  const section = getDocsSection(slug, await latestNavigation())
   const titles = new Map<string, string>()
   if (locale !== "en") {
     const slugs = [
@@ -140,6 +142,20 @@ function translatedLocales(slug: string) {
   return promise
 }
 
+
+let navigation: Promise<ReturnType<typeof docsNavigation>> | undefined
+function latestNavigation() {
+  return (navigation ??= (async () => {
+    const known = new Set(docsSections.flatMap((section) => section.groups.flatMap((group) => group.items.map((item) => item.slug))))
+    const pages = [...docsContent.get("latest")!].filter(([slug]) => !known.has(slug))
+    return docsNavigation(await Promise.all(pages.map(async ([slug, load]) => ({ slug, title: (await load()).frontmatter.title }))))
+  })())
+}
+
+export async function renderLatestLlmsTxt(site: URL) {
+  return renderLlmsTxt(site, latestDocs, await latestNavigation())
+}
+
 /**
  * The latest docs' sitemap, with only the pages the navigation lists (as before) and only their
  * current, indexable translations (lib/sitemap.ts). A noindex page is never submitted, in any
@@ -149,7 +165,7 @@ export async function renderDocsSitemap(site: URL) {
   const pages: string[] = []
   for (const slug of [
     ...new Set(
-      docsSections.flatMap((section) => section.groups.flatMap((group) => group.items.map((item) => item.slug))),
+      (await latestNavigation()).flatMap((section) => section.groups.flatMap((group) => group.items.map((item) => item.slug))),
     ),
   ]) {
     const english = await docsContent.get("latest")!.get(slug)?.()

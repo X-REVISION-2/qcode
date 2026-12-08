@@ -98,11 +98,11 @@ export const productDetails: Record<
   },
   mobile: {
     title: "OpenCode | Mobile, your coding sessions on your phone",
-    description: "Start and steer OpenCode sessions from your phone. Talk to the agent while it runs on your computer.",
+    description: "Start and steer qcode sessions from your phone. Talk to the agent while it runs on your computer.",
     // Android joins when it is available (androidStatus).
     operatingSystem: androidSoon ? "iOS" : "iOS, Android",
     intro:
-      "Start and steer sessions from your phone, wherever you are. Call a session and talk to the agent, or open any session to pick up where you left off, all on OpenCode running on your own computer.",
+      "Start and steer sessions from your phone, wherever you are. Call a session and talk to the agent, or open any session to pick up where you left off, all on qcode running on your own computer.",
     // The page shows only its four clips for now (5 Nov 2026). The grid's points, checked against
     // the iOS app's What's New entries (anomalyco/opencode-ios), are kept here to bring back:
     // "Every computer" takes two taps (the drawer title, then the server), and muting leaves

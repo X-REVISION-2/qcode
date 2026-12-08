@@ -100,7 +100,7 @@ export function SiteBanner() {
         aria-label={i18n.t("site.announcement.label", { message: shown() })}
       >
         <span data-slot="new" aria-hidden="true">
-          {i18n.t("home.banner.badge")}
+          {"New"}
         </span>
         <span data-slot="body" aria-hidden="true">
           {/* Phones drop the link text ("See what's new in 2.2"); the whole bar is still the link. */}
@@ -117,7 +117,7 @@ export function SiteBanner() {
         </span>
       </a>
       {/* A sibling of the link, so it never follows it. */}
-      <button type="button" data-slot="dismiss" aria-label={i18n.t("site.announcement.dismiss")} onClick={dismiss}>
+      <button type="button" data-slot="dismiss" aria-label={"Dismiss announcement"} onClick={dismiss}>
         <CloseIcon />
       </button>
     </div>

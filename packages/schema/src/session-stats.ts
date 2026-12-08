@@ -66,3 +66,21 @@ export const Info = Schema.Struct({
   models: Schema.Array(ModelUsage),
 }).annotate({ identifier: "SessionStats.Info" })
 export type Info = typeof Info.Type
+
+// Model variants are separate in stats. Combine them for the provider usage views.
+export function providerUsage(
+  models: readonly { model: { providerID: string }; tokens: TokenUsage.Info; cost: number }[],
+) {
+  const providers = new Map<string, { providerID: string; tokens: number; cost: number }>()
+  for (const model of models) {
+    const tokens = TokenUsage.total(model.tokens)
+    if (tokens === 0 && model.cost === 0) continue
+    const provider = providers.get(model.model.providerID) ?? { providerID: model.model.providerID, tokens: 0, cost: 0 }
+    provider.tokens += tokens
+    provider.cost += model.cost
+    providers.set(provider.providerID, provider)
+  }
+  return [...providers.values()].sort((a, b) => b.tokens - a.tokens || a.providerID.localeCompare(b.providerID))
+}
+
+export const providerUsageWindow = 30 * 24 * 60 * 60 * 1000

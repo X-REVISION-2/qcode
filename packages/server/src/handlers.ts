@@ -33,6 +33,7 @@ import { VcsHandler } from "./handlers/vcs"
 import { EventFeed } from "./event-feed"
 import { SpaceStore } from "./space-store"
 import { MigrationHandler } from "./handlers/migration"
+import { KnowledgeHandler } from "./handlers/knowledge"
 import { ConfigHandler } from "./handlers/config"
 
 export const handlers = Layer.mergeAll(
@@ -69,4 +70,5 @@ export const handlers = Layer.mergeAll(
   WorktreeHandler,
   VcsHandler,
   ConfigHandler,
+  KnowledgeHandler,
 )

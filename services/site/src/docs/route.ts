@@ -23,8 +23,15 @@ export function docsRoute(url: URL, accept: string, slugs: Record<DocsSet["id"],
   // (middleware.ts strips it and redirects).
   if (locale && set.id !== "latest") return
   // English has no prefix: /en/docs/... is the same page at /docs/....
-  if (locale === "en") return redirect(`${pathname}${url.search}`, 301)
-  const pageLocale: Locale = locale ?? "en"
+  if (locale) return redirect(`${pathname}${url.search}`, 301)
+  if (set.id === "v1") {
+    const [language, ...rest] = pathname.slice(set.base.length).split("/")
+    if (set.locales?.includes(language.replace(/\.md$/, ""))) {
+      const page = rest.length ? rest.join("/") : language.endsWith(".md") ? "index.md" : ""
+      return redirect(`${set.base}${page}${url.search}`, 301)
+    }
+  }
+  const pageLocale = "en" as Locale
 
   // Agents try a page's URL plus .md first, which for the intro is /docs.md.
   const path =

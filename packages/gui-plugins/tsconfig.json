@@ -17,5 +17,5 @@
     "types": ["vite/client", "bun"]
   },
   "include": ["src"],
-  "exclude": ["src/**/*.lab.tsx"]
+  "exclude": ["src/**/*.stories.tsx"]
 }

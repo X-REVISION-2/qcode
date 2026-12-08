@@ -42,6 +42,11 @@ await Bun.$`bun ./script/check-server-bundle.ts`.cwd(root).env(env)
 await Bun.$`bun ./script/check-client-bundle.ts`.cwd(root).env(env)
 await Bun.$`bun ./script/check-css-output.ts`.cwd(root).env(env)
 
+if (process.env.SITE_NODE_BUILD) {
+  console.log("site: built Node server in .output")
+  process.exit(0)
+}
+
 // @cloudflare/config's file loader refuses Bun; it resolves an imported config the same way.
 const parsed = await resolveAndParseConfig((await import("../cloudflare.config")).default, { isPreview: false, mode })
 if (!parsed.success) throw new Error(`cloudflare.config.ts: ${parsed.error.message}`)

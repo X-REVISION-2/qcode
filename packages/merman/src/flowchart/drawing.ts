@@ -63,8 +63,7 @@ function setRichText(
 ): number {
   let offset = 0
   for (const run of runs) {
-    const attributes = (run.italic ? TextAttributes.ITALIC : 0) | (run.bold ? TextAttributes.BOLD : 0)
-    grid.setText(x + offset, y, run.text, style, attributes ? { attributes } : undefined)
+    grid.setText(x + offset, y, run.text, style, run.italic ? { attributes: TextAttributes.ITALIC } : undefined)
     offset += visualLength(run.text)
   }
   return offset

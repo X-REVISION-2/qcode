@@ -39,10 +39,10 @@ export function MediaGallery(props: { products: Product[]; style: Style }) {
               // "products" (default): one column per product with its name and count, one
               // representative image (the product film's poster) that opens the lightbox on all of
               // the product's media, and one Download all button. No per-item actions.
-              <section data-slot="group" aria-label={i18n.t("press.ui.media", { name: product.name })}>
+              <section data-slot="group" aria-label={`${String((product.name) ?? "{{name}}")} media`}>
                 <div data-slot="group-head">
                   <h3>{product.name}</h3>
-                  <span data-slot="count">{i18n.t("press.ui.items", { count: product.items.length })}</span>
+                  <span data-slot="count">{`${String((product.items.length) ?? "{{count}}")} items`}</span>
                 </div>
                 <Thumb item={product.items[0]} onClick={(event) => show(productIndex(), 0, event)} />
                 <a
@@ -52,21 +52,21 @@ export function MediaGallery(props: { products: Product[]; style: Style }) {
                   data-variant="neutral"
                   data-component="site-button"
                 >
-                  <Marked text={i18n.t("press.ui.downloadAll", { name: product.name })} slots={{ sr: "sr-only" }} />
+                  <Marked text={`Download all[ ${String((product.name) ?? "{{name}}")} media](sr)`} slots={{ sr: "sr-only" }} />
                   <span data-slot="size">{product.zip.size}</span>
                   <DownloadIcon />
                 </a>
                 {/* In a narrow column the size moves out of the button to a muted line under it. */}
                 <span data-slot="zip-size" aria-hidden="true">
-                  {i18n.t("press.ui.zipSize", { size: product.zip.size })}
+                  {`ZIP, ${String((product.zip.size) ?? "{{size}}")}`}
                 </span>
               </section>
             }
           >
-            <section data-slot="group" aria-label={i18n.t("press.ui.media", { name: product.name })}>
+            <section data-slot="group" aria-label={`${String((product.name) ?? "{{name}}")} media`}>
               <div data-slot="group-head">
                 <h3>{product.name}</h3>
-                <span data-slot="count">{i18n.t("press.ui.items", { count: product.items.length })}</span>
+                <span data-slot="count">{`${String((product.items.length) ?? "{{count}}")} items`}</span>
                 <a
                   href={product.zip.href}
                   download={`opencode-${product.slug}-media.zip`}
@@ -74,7 +74,7 @@ export function MediaGallery(props: { products: Product[]; style: Style }) {
                   data-variant="neutral"
                   data-component="site-button"
                 >
-                  <Marked text={i18n.t("press.ui.downloadAll", { name: product.name })} slots={{ sr: "sr-only" }} />
+                  <Marked text={`Download all[ ${String((product.name) ?? "{{name}}")} media](sr)`} slots={{ sr: "sr-only" }} />
                   <span data-slot="size">{product.zip.size}</span>
                   <DownloadIcon />
                 </a>
@@ -197,7 +197,7 @@ function Tile(props: {
         <div data-slot="tile-actions">
           <a href={props.item.image} download={file(props.item.image)} data-slot="tile-action">
             <Marked
-              text={i18n.t("press.ui.fileOf", { format: "JPG", title: props.item.title })}
+              text={`${"JPG"}[ of ${String((props.item.title) ?? "{{title}}")}](sr)`}
               slots={{ sr: "sr-only" }}
             />
             <DownloadIcon />
@@ -206,7 +206,7 @@ function Tile(props: {
             {(video) => (
               <a href={video()} download={file(video())} data-slot="tile-action">
                 <Marked
-                  text={i18n.t("press.ui.fileOf", { format: "MP4", title: props.item.title })}
+                  text={`${"MP4"}[ of ${String((props.item.title) ?? "{{title}}")}](sr)`}
                   slots={{ sr: "sr-only" }}
                 />
                 <DownloadIcon />
@@ -216,9 +216,9 @@ function Tile(props: {
           <button
             type="button"
             data-slot="tile-action"
-            data-tip={i18n.t("changelog.share.copy")}
+            data-tip={"Copy link"}
             data-tip-align="center"
-            aria-label={i18n.t("press.ui.copyLinkTo", { title: props.item.title })}
+            aria-label={`Copy the link to ${String((props.item.title) ?? "{{title}}")}`}
             onClick={props.onCopy}
           >
             <Show when={props.copied} fallback={<CopyIcon />}>
@@ -305,7 +305,7 @@ function Strip(props: { product: Product; onOpen: (item: number, event: MouseEve
         onClick={() => page(-1)}
       >
         <span aria-hidden="true">←</span>
-        <span data-slot="sr-only">{i18n.t("press.ui.previousMedia", { name: props.product.name })}</span>
+        <span data-slot="sr-only">{`Previous ${String((props.product.name) ?? "{{name}}")} media`}</span>
       </button>
       <button
         type="button"
@@ -315,10 +315,10 @@ function Strip(props: { product: Product; onOpen: (item: number, event: MouseEve
         onClick={() => page(1)}
       >
         <span aria-hidden="true">→</span>
-        <span data-slot="sr-only">{i18n.t("press.ui.nextMedia", { name: props.product.name })}</span>
+        <span data-slot="sr-only">{`Next ${String((props.product.name) ?? "{{name}}")} media`}</span>
       </button>
       <span data-slot="sr-only" aria-live="polite">
-        {link.copied() ? i18n.t("site.action.copied") : ""}
+        {link.copied() ? "Copied" : ""}
       </span>
     </div>
   )
@@ -346,7 +346,7 @@ function Thumbnails(props: { product: Product; onOpen: (item: number, event: Mou
         )}
       </For>
       <li data-slot="sr-only" aria-live="polite">
-        {link.copied() ? i18n.t("site.action.copied") : ""}
+        {link.copied() ? "Copied" : ""}
       </li>
     </ul>
   )
@@ -453,8 +453,8 @@ function Fan(props: { product: Product; onOpen: (item: number, event: MouseEvent
           <Marked
             text={
               fanned()
-                ? i18n.t("press.ui.stack", { name: props.product.name })
-                : i18n.t("press.ui.fanOut", { count: props.product.items.length, name: props.product.name })
+                ? `Stack[ of ${String((props.product.name) ?? "{{name}}")} media](sr)`
+                : `Fan out ${String((props.product.items.length) ?? "{{count}}")} items[ of ${String((props.product.name) ?? "{{name}}")} media](sr)`
             }
             slots={{ sr: "sr-only" }}
           />
@@ -532,7 +532,7 @@ export function Lightbox(props: {
       data-component="press-lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label={i18n.t("press.ui.media", { name: props.product.name })}
+      aria-label={`${String((props.product.name) ?? "{{name}}")} media`}
       onClick={(event) => event.target === event.currentTarget && props.onClose()}
     >
       <div data-slot="stage">
@@ -567,15 +567,15 @@ export function Lightbox(props: {
         <div data-slot="actions">
           <button type="button" data-component="site-button" data-variant="neutral" onClick={() => step(-1)}>
             <span aria-hidden="true">←</span>
-            <span data-slot="sr-only">{i18n.t("press.ui.previous")}</span>
+            <span data-slot="sr-only">{"Previous"}</span>
           </button>
           <button type="button" data-component="site-button" data-variant="neutral" onClick={() => step(1)}>
             <span aria-hidden="true">→</span>
-            <span data-slot="sr-only">{i18n.t("press.ui.next")}</span>
+            <span data-slot="sr-only">{"Next"}</span>
           </button>
           <a href={item().image} download={file(item().image)} data-component="site-button" data-variant="neutral">
             <Marked
-              text={i18n.t("press.ui.fileOf", { format: "JPG", title: item().title })}
+              text={`${"JPG"}[ of ${String((item().title) ?? "{{title}}")}](sr)`}
               slots={{ sr: "sr-only" }}
             />
             <DownloadIcon />
@@ -584,7 +584,7 @@ export function Lightbox(props: {
             {(video) => (
               <a href={video()} download={file(video())} data-component="site-button" data-variant="neutral">
                 <Marked
-                  text={i18n.t("press.ui.fileOf", { format: "MP4", title: item().title })}
+                  text={`${"MP4"}[ of ${String((item().title) ?? "{{title}}")}](sr)`}
                   slots={{ sr: "sr-only" }}
                 />
                 <DownloadIcon />

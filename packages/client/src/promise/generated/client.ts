@@ -357,6 +357,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageMistralInput,
+  ExperimentalUsageMistralOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -364,6 +366,18 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ServerKnowledgeGraphInput,
+  ServerKnowledgeGraphOutput,
+  ServerKnowledgeReadInput,
+  ServerKnowledgeReadOutput,
+  ServerKnowledgeSnapshotInput,
+  ServerKnowledgeSnapshotOutput,
+  ServerKnowledgeSaveInput,
+  ServerKnowledgeSaveOutput,
+  ServerKnowledgeInstructionsInput,
+  ServerKnowledgeInstructionsOutput,
+  ServerKnowledgeRemoveInput,
+  ServerKnowledgeRemoveOutput,
 } from "./types.js"
 import { ClientError } from "./client-error.js"
 
@@ -2079,6 +2093,18 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        mistral: (input?: ExperimentalUsageMistralInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalUsageMistralOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/usage/mistral`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       flag: {
         get: (input?: ExperimentalFlagGetInput, requestOptions?: RequestOptions) =>
@@ -2095,12 +2121,12 @@ export function make(options: ClientOptions) {
           ),
       },
       config: {
-        update: (input: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
+        update: (input?: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
           request<ExperimentalConfigUpdateOutput>(
             {
               method: "PATCH",
               path: `/api/experimental/config`,
-              body: { shell: input["shell"] },
+              body: { shell: input?.["shell"], experimental: input?.["experimental"] },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,
@@ -3051,6 +3077,88 @@ export function make(options: ClientOptions) {
           requestOptions,
         ),
     },
+    "server.knowledge": {
+      graph: (input?: ServerKnowledgeGraphInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeGraphOutput>(
+          {
+            method: "GET",
+            path: `/api/knowledge`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      read: (input: ServerKnowledgeReadInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeReadOutput>(
+          {
+            method: "GET",
+            path: `/api/knowledge/document/${encodeURIComponent(input.id)}`,
+            query: { location: input["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      snapshot: (input: ServerKnowledgeSnapshotInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeSnapshotOutput>(
+          {
+            method: "GET",
+            path: `/api/knowledge/attachment/${encodeURIComponent(input.id)}`,
+            query: { location: input["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      save: (input: ServerKnowledgeSaveInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeSaveOutput>(
+          {
+            method: "POST",
+            path: `/api/knowledge/memory`,
+            query: { location: input["location"] },
+            body: {
+              id: input["id"],
+              title: input["title"],
+              revision: input["revision"],
+              markdown: input["markdown"],
+              sessionID: input["sessionID"],
+            },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      instructions: (input: ServerKnowledgeInstructionsInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeInstructionsOutput>(
+          {
+            method: "POST",
+            path: `/api/knowledge/instructions`,
+            query: { location: input["location"] },
+            body: { markdown: input["markdown"], revision: input["revision"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401, 404],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      remove: (input: ServerKnowledgeRemoveInput, requestOptions?: RequestOptions) =>
+        request<ServerKnowledgeRemoveOutput>(
+          {
+            method: "DELETE",
+            path: `/api/knowledge/memory/${encodeURIComponent(input.id)}`,
+            query: { location: input["location"] },
+            successStatus: 204,
+            declaredStatuses: [400, 401, 404],
+            empty: true,
+          },
+          requestOptions,
+        ),
+    },
   }
   return {
     ...client,
@@ -3142,6 +3250,8 @@ export function make(options: ClientOptions) {
     usage: {
       /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
       limits: client.experimental.usage.limits,
+      /** @deprecated Use `client.experimental.usage.mistral`. Removed in the next minor. */
+      mistral: client.experimental.usage.mistral,
     },
     config: {
       ...client.config,

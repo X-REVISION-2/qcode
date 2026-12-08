@@ -21,7 +21,7 @@ const placeholder = {
   shell: ["ls -la", "git status", "pwd"],
 }
 
-export function Home() {
+export function Home(props: { playOpening: () => boolean }) {
   const route = useRouteData("home")
   const promptRef = usePromptRef()
   const [ref, setRef] = createSignal<PromptRef | undefined>()
@@ -41,10 +41,9 @@ export function Home() {
 
   // Track only the route location and (when absent) the default location; location.set
   // reads other signals internally and tracking them would re-assert the route location
-  // after the user overrides it with /cd. Copy the fields: navigating Home to Home reconciles
-  // the route's location object in place, so tracking the object alone misses the change.
+  // after the user overrides it with /cd.
   createEffect(() => {
-    const target = { ...currentLocation() }
+    const target = currentLocation()
     untrack(() => location.set(target))
   })
 
@@ -98,7 +97,7 @@ export function Home() {
             setLogoWidth(this.width)
           }}
         >
-          <Logo />
+          <Logo playOpening={props.playOpening} />
         </box>
         <box height={1} flexShrink={0} />
         <Show when={dimensions().height >= 12}>

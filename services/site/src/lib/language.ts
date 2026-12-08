@@ -10,7 +10,6 @@ import {
 } from "@opencode/locale"
 
 export {
-  LOCALES,
   LOCALE_COOKIE,
   LOCALE_HEADER,
   clearCookie,
@@ -27,6 +26,9 @@ export {
 } from "@opencode/locale"
 
 export type { Locale } from "@opencode/locale"
+
+/** The site publishes English only. */
+export const LOCALES: readonly Locale[] = ["en"]
 
 // The language's name in English, shown beside its own name for readers who can't read the page.
 const ENGLISH = {
@@ -110,20 +112,10 @@ export function displayName(locale: Locale, page: Locale) {
   return new Intl.DisplayNames([tag(page)], { type: "language" }).of(tag(locale)) ?? ENGLISH[locale]
 }
 
-export function localeFromRequest(request: Request) {
-  const fromHeader = parseLocale(request.headers.get(LOCALE_HEADER))
-  if (fromHeader) return fromHeader
-
-  const fromPath = fromPathname(new URL(request.url).pathname)
-  if (fromPath) return fromPath
-
-  return (
-    localeFromCookieHeader(request.headers.get("cookie")) ??
-    detectFromAcceptLanguage(request.headers.get("accept-language"))
-  )
+export function localeFromRequest(_request: Request): Locale {
+  return "en"
 }
 
-export function pageLocale(request: Request) {
-  const pathname = new URL(request.url).pathname
-  return parseLocale(request.headers.get(LOCALE_HEADER)) ?? fromPathname(pathname) ?? ("en" satisfies Locale)
+export function pageLocale(_request: Request): Locale {
+  return "en"
 }

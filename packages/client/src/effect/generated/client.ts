@@ -351,6 +351,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageMistralInput,
+  ExperimentalUsageMistralOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -358,6 +360,18 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ServerKnowledgeGraphInput,
+  ServerKnowledgeGraphOutput,
+  ServerKnowledgeReadInput,
+  ServerKnowledgeReadOutput,
+  ServerKnowledgeSnapshotInput,
+  ServerKnowledgeSnapshotOutput,
+  ServerKnowledgeSaveInput,
+  ServerKnowledgeSaveOutput,
+  ServerKnowledgeInstructionsInput,
+  ServerKnowledgeInstructionsOutput,
+  ServerKnowledgeRemoveInput,
+  ServerKnowledgeRemoveOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -2187,8 +2201,14 @@ const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (inp
     raw["usage.limits"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalUsageMistral = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageMistralInput) =>
+  preserveEffect<ExperimentalUsageMistralOutput>()(
+    raw["usage.mistral"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   limits: EndpointExperimentalUsageLimits(raw),
+  mistral: EndpointExperimentalUsageMistral(raw),
 })
 
 const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: ExperimentalFlagGetInput) =>
@@ -2211,13 +2231,73 @@ const adaptGroupConfig = (raw: RawClient["server.config"]) => ({
   shells: EndpointConfigShells(raw),
 })
 
-const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input: ExperimentalConfigUpdateInput) =>
+const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input?: ExperimentalConfigUpdateInput) =>
   preserveEffect<ExperimentalConfigUpdateOutput>()(
-    raw["config.update"]({ payload: { shell: input["shell"] } }).pipe(Effect.mapError(mapClientError)),
+    raw["config.update"]({ payload: { shell: input?.["shell"], experimental: input?.["experimental"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
   )
 
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
+})
+
+const EndpointServerKnowledgeGraph = (raw: RawClient["server.knowledge"]) => (input?: ServerKnowledgeGraphInput) =>
+  preserveEffect<ServerKnowledgeGraphOutput>()(
+    raw["knowledge.graph"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointServerKnowledgeRead = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeReadInput) =>
+  preserveEffect<ServerKnowledgeReadOutput>()(
+    raw["knowledge.read"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointServerKnowledgeSnapshot = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeSnapshotInput) =>
+  preserveEffect<ServerKnowledgeSnapshotOutput>()(
+    raw["knowledge.snapshot"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointServerKnowledgeSave = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeSaveInput) =>
+  preserveEffect<ServerKnowledgeSaveOutput>()(
+    raw["knowledge.save"]({
+      query: { location: input["location"] },
+      payload: {
+        id: input["id"],
+        title: input["title"],
+        revision: input["revision"],
+        markdown: input["markdown"],
+        sessionID: input["sessionID"],
+      },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointServerKnowledgeInstructions =
+  (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeInstructionsInput) =>
+    preserveEffect<ServerKnowledgeInstructionsOutput>()(
+      raw["knowledge.instructions"]({
+        query: { location: input["location"] },
+        payload: { markdown: input["markdown"], revision: input["revision"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointServerKnowledgeRemove = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeRemoveInput) =>
+  preserveEffect<ServerKnowledgeRemoveOutput>()(
+    raw["knowledge.remove"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const adaptGroupServerKnowledge = (raw: RawClient["server.knowledge"]) => ({
+  graph: EndpointServerKnowledgeGraph(raw),
+  read: EndpointServerKnowledgeRead(raw),
+  snapshot: EndpointServerKnowledgeSnapshot(raw),
+  save: EndpointServerKnowledgeSave(raw),
+  instructions: EndpointServerKnowledgeInstructions(raw),
+  remove: EndpointServerKnowledgeRemove(raw),
 })
 
 const adaptClient = (raw: RawClient) => {
@@ -2262,6 +2342,7 @@ const adaptClient = (raw: RawClient) => {
     debug: adaptGroupDebug(raw["server.debug"]),
     websearch: adaptGroupWebsearch(raw["server.websearch"]),
     config: adaptGroupConfig(raw["server.config"]),
+    "server.knowledge": adaptGroupServerKnowledge(raw["server.knowledge"]),
   }
   return {
     ...client,
@@ -2351,6 +2432,8 @@ const adaptClient = (raw: RawClient) => {
     usage: {
       /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
       limits: client.experimental.usage.limits,
+      /** @deprecated Use `client.experimental.usage.mistral`. Removed in the next minor. */
+      mistral: client.experimental.usage.mistral,
     },
     config: {
       ...client.config,

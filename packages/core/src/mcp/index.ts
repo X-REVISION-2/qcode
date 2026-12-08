@@ -18,14 +18,12 @@ import {
   Latch,
   Layer,
   Queue,
-  Result,
   Schedule,
   Schema,
   Scope,
   Semaphore,
   Stream,
   Types,
-  absurd,
 } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
@@ -45,9 +43,7 @@ import type { McpClient } from "./client.js"
 import { EventStreamRejectedError, EventStreamTerminatedError, reopen } from "./event-stream.js"
 import { canonicalJson } from "../util/canonical-json.js"
 import { McpConnection } from "./connection.js"
-import type { McpError } from "./errors.js"
 import { McpPool } from "./pool.js"
-import { McpTarget } from "./target.js"
 
 export const ServerName = Schema.String.pipe(Schema.brand("MCP.ServerName"))
 export type ServerName = typeof ServerName.Type
@@ -99,9 +95,7 @@ export class ToolCallError extends Schema.TaggedError<ToolCallError>()("MCP.Tool
   message: Schema.String,
 }) {}
 
-type Offline = Exclude<Status, { readonly status: "connected" }>
-
-const unavailable = (server: ServerName, status: Offline) => {
+const unavailable = (server: ServerName, status: Status) => {
   switch (status.status) {
     case "failed":
       return `MCP server "${server}" is not connected: ${status.error}. Reconnect it from /mcps.`
@@ -109,139 +103,23 @@ const unavailable = (server: ServerName, status: Offline) => {
       return `MCP server "${server}" needs authentication: ${status.error}. Sign in from /mcps.`
     case "disabled":
       return `MCP server "${server}" is disabled.`
-    case "pending":
-      return `MCP server "${server}" is not connected.`
     default:
-      return absurd<string>(status)
+      return `MCP server "${server}" is not connected.`
   }
 }
 
-// Where a server stands apart from its connection. Only the connection says whether it is connected.
-type Phase =
-  // An attempt is in flight: when it began, and a latch that opens once it settles.
-  | Starting
-  // Nothing in flight and nothing wrong: connected while the connection is live, between connections otherwise.
-  | { readonly _tag: "Idle" }
-  | { readonly _tag: "Disabled" }
-  | { readonly _tag: "Failed"; readonly failure: McpConnection.Failure }
-
-type Starting = { readonly _tag: "Starting"; readonly started: number; readonly settled: Latch.Latch }
-
-type Transition =
-  | { readonly _tag: "Connecting"; readonly attempt: Starting }
-  // The attempt ended without anything wrong: it connected, was interrupted, or its server went away.
-  | { readonly _tag: "Settled" }
-  | { readonly _tag: "Disabled" }
-  | { readonly _tag: "Failed"; readonly failure: McpConnection.Failure }
-
 type ServerEntry = {
   readonly config: Mcp.ServerConfig
-  readonly target: Result.Result<McpTarget.Target, McpError.InvalidConfigError>
-  phase: Phase
+  status: Status
   readonly startup: Latch.Latch
+  // The connection attempt in flight: when it began and a latch that opens once it settles.
+  attempt?: { readonly started: number; readonly settled: Latch.Latch }
   readonly connection: McpConnection.Connection
   // The connection's tool list tagged for this server, rebuilt only when the connection lists again.
   tagged?: { readonly source: ReadonlyArray<McpClient.Tool>; readonly tools: ReadonlyArray<Tool> }
   // Set when a remote server is registered as an OAuth integration; the credential lives in the global store.
   integrationID?: Integration.ID
   registration?: State.Registration
-}
-
-// Only a remote server whose config parsed can sign in.
-const remoteTarget = (entry: ServerEntry) =>
-  Result.isSuccess(entry.target) && entry.target.success.type === "remote" ? entry.target.success : undefined
-
-const next = (phase: Phase, transition: Transition): Phase => {
-  switch (transition._tag) {
-    case "Connecting":
-      // A server still starting keeps the startup window it began with.
-      return starting(phase) ?? transition.attempt
-    case "Settled":
-      return starting(phase) ? { _tag: "Idle" } : phase
-    case "Disabled":
-      return { _tag: "Disabled" }
-    case "Failed":
-      return { _tag: "Failed", failure: transition.failure }
-    default:
-      return absurd<Phase>(transition)
-  }
-}
-
-// Every phase change goes through here. The phase changes before a latch opens, which can resume a waiter at once.
-const advance = (entry: ServerEntry, transition: Transition) => {
-  const previous = entry.phase
-  entry.phase = next(previous, transition)
-  if (entry.phase !== previous) settle(previous)
-}
-
-// Leaving an attempt opens its latch, so no one waits out its startup window for nothing.
-const settle = (phase: Phase) => {
-  switch (phase._tag) {
-    case "Starting":
-      phase.settled.openUnsafe()
-      return
-    case "Idle":
-    case "Disabled":
-    case "Failed":
-      return
-    default:
-      return absurd<void>(phase)
-  }
-}
-
-const starting = (phase: Phase): Starting | undefined => {
-  switch (phase._tag) {
-    case "Starting":
-      return phase
-    case "Idle":
-    case "Disabled":
-    case "Failed":
-      return undefined
-    default:
-      return absurd<undefined>(phase)
-  }
-}
-
-const disabled = (phase: Phase) => {
-  switch (phase._tag) {
-    case "Disabled":
-      return true
-    case "Starting":
-    case "Idle":
-    case "Failed":
-      return false
-    default:
-      return absurd<boolean>(phase)
-  }
-}
-
-const status = (entry: ServerEntry): Status => {
-  const phase = entry.phase
-  switch (phase._tag) {
-    case "Idle":
-      return entry.connection.client ? { status: "connected" } : offline(phase)
-    case "Starting":
-    case "Disabled":
-    case "Failed":
-      return offline(phase)
-    default:
-      return absurd<Status>(phase)
-  }
-}
-
-// What a server reports while it has no live connection.
-const offline = (phase: Phase): Offline => {
-  switch (phase._tag) {
-    case "Starting":
-    case "Idle":
-      return { status: "pending" }
-    case "Disabled":
-      return { status: "disabled" }
-    case "Failed":
-      return phase.failure
-    default:
-      return absurd<Offline>(phase)
-  }
 }
 
 // A client-hosted MCP server attached over a connection the client opened. Internal: never listed,
@@ -269,7 +147,7 @@ const changes = {
   resources: McpEvent.ResourcesChanged,
   prompts: PromptsChanged,
   skills: SkillsChanged,
-} satisfies Record<McpConnection.Kind, unknown>
+}
 
 // Event IDs a subscription remembers to skip a duplicate the server replays.
 const SEEN_EVENTS = 100
@@ -280,7 +158,10 @@ const isEnded = (error: Error) =>
   error instanceof EventStreamTerminatedError ||
   error instanceof EventsUnavailableError
 
-type Data = Map<ServerName, Types.DeepMutable<Mcp.ServerConfig>>
+type Data = {
+  servers: Map<ServerName, Types.DeepMutable<Mcp.ServerConfig>>
+  removed: Set<ServerName>
+}
 
 export type Editor = {
   list: () => readonly [ServerName, Types.DeepMutable<Mcp.ServerConfig>][]
@@ -372,7 +253,7 @@ export interface Interface extends State.Transformable<Editor> {
     input: {
       readonly name: string
       readonly arguments?: Schema.JsonObject
-      /** Where to start; null starts from now, and omitted resumes an ended subscription or starts from now. */
+      /** Where to start; omitted or null starts from now. */
       readonly cursor?: string | null
     },
   ) => Effect.Effect<Subscription, NotFoundError>
@@ -555,13 +436,13 @@ export const layer = (options?: Options) =>
                 input,
                 Effect.suspend(() => {
                   const entry = entries.get(name)
-                  if (!entry || disabled(entry.phase))
+                  if (!entry || entry.status.status === "disabled")
                     return Effect.fail(
                       new EventsUnavailableError({ server: name, message: "The MCP server was removed or disabled." }),
                     )
-                  const client = entry.connection.client
-                  if (!client) return Effect.fail(new Error(`MCP server ${name} is not connected`))
-                  const events = client.events
+                  if (entry.status.status !== "connected")
+                    return Effect.fail(new Error(`MCP server ${name} is not connected`))
+                  const events = entry.connection.client?.events
                   if (!events)
                     return Effect.fail(
                       new EventsUnavailableError({ server: name, message: "The MCP server offers no events." }),
@@ -641,14 +522,14 @@ export const layer = (options?: Options) =>
       // Register every remote server as an OAuth integration so credentials live in the global store
       // rather than in committed config. Servers that connect anonymously simply never use the method.
       const register = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry) {
-        const target = remoteTarget(entry)
-        if (!target || target.config.oauth === false) return
+        if (entry.config.type !== "remote" || entry.config.oauth === false) return
+        const remote = entry.config
         // Key identity on name + url, not url alone: two configs for the same url under different names are
         // distinct logical servers that may hold different accounts, so they must not share a credential row.
         const suffix =
           "mcp_" +
           createHash("sha1")
-            .update(name + "\u0000" + target.config.url)
+            .update(name + "\u0000" + remote.url)
             .digest("hex")
             .slice(0, 16)
         const integrationID = Integration.ID.make(suffix)
@@ -671,7 +552,7 @@ export const layer = (options?: Options) =>
               authorize: () =>
                 Effect.gen(function* () {
                   const { McpOAuth } = yield* Effect.promise(() => import("./oauth.js"))
-                  return yield* McpOAuth.authorize({ name, target, integrationID, methodID }).pipe(
+                  return yield* McpOAuth.authorize({ name, config: remote, integrationID, methodID }).pipe(
                     Effect.provideService(Credential.Service, credentials),
                     Effect.provideService(FetchHttpClient.Fetch, fetch),
                   )
@@ -703,10 +584,9 @@ export const layer = (options?: Options) =>
         entry: ServerEntry,
         credential: Credential.Info | undefined,
       ) {
-        const target = remoteTarget(entry)
-        if (!target || !entry.integrationID) return undefined
+        if (entry.config.type !== "remote" || !entry.integrationID) return undefined
         const { McpOAuth } = yield* Effect.promise(() => import("./oauth.js"))
-        return yield* McpOAuth.connectProvider({ server: name, target, credential }).pipe(
+        return yield* McpOAuth.connectProvider({ server: name, config: entry.config, credential }).pipe(
           Effect.provideService(Credential.Service, credentials),
           Effect.provideService(FetchHttpClient.Fetch, fetch),
         )
@@ -794,98 +674,90 @@ export const layer = (options?: Options) =>
           config.pool === true &&
           config.protocol !== "legacy" &&
           (config.type === "remote" || environment.local === true)
-        const base: Omit<McpConnection.Input, "endpointLoads" | "shared" | "spec"> = {
-          authProvider: Effect.suspend(() =>
-            selectCredential(entry).pipe(Effect.flatMap((credential) => connectProvider(name, entry, credential))),
-          ),
-          elicitation,
-          environment,
-          fetch,
-          scope: servers,
-          lock: locks.withLock(name),
-          callbacks,
-          fork,
-          events: {
-            connecting: Effect.gen(function* () {
-              // A server still pending from creation keeps the window that started with its entry. Announce the
-              // handshake so connect() and credential reconnects don't show a stale disabled/failed status for the
-              // duration of the connection attempt.
-              advance(entry, {
-                _tag: "Connecting",
-                attempt: { _tag: "Starting", started: yield* Clock.currentTimeMillis, settled: Latch.makeUnsafe() },
-              })
-              yield* bus.publish(McpEvent.StatusChanged, { server: name })
+        const share = (input: McpConnection.Input) =>
+          pool.connection({
+            ...input,
+            select: Effect.gen(function* () {
+              if (input.config.type === "remote") {
+                const credential = yield* selectCredential(entry)
+                return {
+                  key: McpPool.key({ ...input, credential: credential?.id }),
+                  authProvider: connectProvider(name, entry, credential),
+                }
+              }
+              // Resolved exactly as the spawn resolves it, `~` included, so the key matches where the server runs.
+              const { McpStdio } = yield* Effect.promise(() => import("./stdio.js"))
+              return {
+                key: McpPool.key({ ...input, cwd: McpStdio.resolveCwd(input.directory, input.config.cwd) }),
+                authProvider: input.authProvider,
+              }
             }),
-            connected: Effect.gen(function* () {
-              advance(entry, { _tag: "Settled" })
-              yield* Effect.logInfo("mcp connected", { server: name, tools: entry.connection.tools?.length })
-              // Announce every list a consumer may read, since each reads them only on these events. A
-              // connection another Location already holds has loaded its prompts, and no later change
-              // would tell this one; prompts still loading read empty now and announce themselves later.
-              for (const kind of McpConnection.KINDS) yield* bus.publish(changes[kind], { server: name })
-              yield* bus.publish(McpEvent.StatusChanged, { server: name })
-            }),
-            failed: (failure) =>
-              Effect.gen(function* () {
-                advance(entry, { _tag: "Failed", failure })
-                yield* Effect.logWarning("mcp connect failed", { server: name, status: failure })
-                yield* bus.publish(McpEvent.StatusChanged, { server: name })
-              }),
-            // An attempt interrupted before it reported an outcome stays pending, but no longer holds anyone up.
-            settled: Effect.suspend(() => {
-              advance(entry, { _tag: "Settled" })
-              return entry.startup.open
-            }),
-            closed: (failure) =>
-              Effect.gen(function* () {
-                advance(entry, { _tag: "Failed", failure })
-                yield* entry.connection.stop
-                yield* bus.publish(McpEvent.StatusChanged, { server: name })
-              }),
-            changed: (kind) => bus.publish(changes[kind], { server: name }),
-          },
-        }
-        const connection = (spec: McpConnection.Spec) =>
-          pooled
-            ? pool.connection({
-                ...base,
-                spec,
-                select: Effect.gen(function* () {
-                  if (spec.target.type === "remote") {
-                    const credential = yield* selectCredential(entry)
-                    return {
-                      key: McpPool.key({ ...spec, config: spec.target.config, credential: credential?.id }),
-                      authProvider: connectProvider(name, entry, credential),
-                    }
-                  }
-                  // Resolved exactly as the spawn resolves it, `~` included, so the key matches where the server runs.
-                  const { McpStdio } = yield* Effect.promise(() => import("./stdio.js"))
-                  return {
-                    key: McpPool.key({
-                      ...spec,
-                      config: spec.target.config,
-                      cwd: McpStdio.resolveCwd(spec.directory, spec.target.config.cwd),
-                    }),
-                    authProvider: base.authProvider,
-                  }
-                }),
-              })
-            : McpConnection.make({ ...base, spec, endpointLoads: pool.endpointLoads })
-        const target = McpTarget.parse(name, config)
+          })
         const entry: ServerEntry = {
           config,
-          target,
-          phase: { _tag: "Starting", started, settled: Latch.makeUnsafe() },
+          status: { status: "pending" },
           startup: Latch.makeUnsafe(),
-          connection: Result.isFailure(target)
-            ? McpConnection.invalid(base.events, target.failure)
-            : connection({
-                name,
-                target: target.success,
-                directory: location.directory,
-                clientInfo: options?.clientInfo,
-                skills,
+          attempt: { started, settled: Latch.makeUnsafe() },
+          connection: (pooled ? share : McpConnection.make)({
+            name,
+            config,
+            directory: location.directory,
+            clientInfo: options?.clientInfo,
+            skills,
+            authProvider: Effect.suspend(() =>
+              selectCredential(entry).pipe(Effect.flatMap((credential) => connectProvider(name, entry, credential))),
+            ),
+            elicitation,
+            environment,
+            fetch,
+            scope: servers,
+            lock: locks.withLock(name),
+            endpointLoads: pool.endpointLoads,
+            callbacks,
+            fork,
+            events: {
+              connecting: Effect.gen(function* () {
+                // A server still pending from creation keeps the window that started with its entry.
+                if (!entry.attempt || entry.status.status !== "pending")
+                  entry.attempt = { started: yield* Clock.currentTimeMillis, settled: Latch.makeUnsafe() }
+                // Announce the handshake so connect() and credential reconnects don't show a stale
+                // disabled/failed status for the duration of the connection attempt.
+                entry.status = { status: "pending" }
+                yield* bus.publish(McpEvent.StatusChanged, { server: name })
               }),
+              connected: Effect.gen(function* () {
+                entry.status = { status: "connected" }
+                yield* Effect.logInfo("mcp connected", { server: name, tools: entry.connection.tools?.length })
+                // Announce every list a consumer may read, since each reads them only on these events. A
+                // connection another Location already holds has loaded its prompts, and no later change
+                // would tell this one; prompts still loading read empty now and announce themselves later.
+                yield* bus.publish(McpEvent.ToolsChanged, { server: name })
+                yield* bus.publish(McpEvent.ResourcesChanged, { server: name })
+                yield* bus.publish(PromptsChanged, { server: name })
+                yield* bus.publish(SkillsChanged, { server: name })
+                yield* bus.publish(McpEvent.StatusChanged, { server: name })
+              }),
+              failed: (failure) =>
+                Effect.gen(function* () {
+                  entry.status = failure
+                  yield* Effect.logWarning("mcp connect failed", { server: name, status: entry.status })
+                  yield* bus.publish(McpEvent.StatusChanged, { server: name })
+                }),
+              // Every start runs under the server lock, so the attempt read here is the one it began.
+              settled: Effect.suspend(() => {
+                const attempt = entry.attempt
+                entry.attempt = undefined
+                return (attempt ? attempt.settled.open : Effect.void).pipe(Effect.ensuring(entry.startup.open))
+              }),
+              closed: (reason) =>
+                Effect.gen(function* () {
+                  entry.status = { status: "failed", error: reason }
+                  yield* entry.connection.stop
+                  yield* bus.publish(McpEvent.StatusChanged, { server: name })
+                }),
+              changed: (kind) => bus.publish(changes[kind], { server: name }),
+            },
+          }),
         }
         return entry
       }
@@ -932,7 +804,6 @@ export const layer = (options?: Options) =>
         })
 
       const disposeServer = Effect.fnUntraced(function* (entry: ServerEntry) {
-        advance(entry, { _tag: "Settled" })
         yield* entry.connection.stop
         if (entry.registration) yield* entry.registration.dispose
       })
@@ -945,19 +816,14 @@ export const layer = (options?: Options) =>
         yield* Effect.gen(function* () {
           yield* register(name, entry)
           if (serverConfig.disabled) {
-            advance(entry, { _tag: "Disabled" })
+            entry.status = { status: "disabled" }
             yield* bus.publish(McpEvent.StatusChanged, { server: name })
             return
           }
           yield* entry.connection.start
         }).pipe(
           // Settle startup even when registration fails or replacement is interrupted, so readers cannot hang.
-          Effect.ensuring(
-            Effect.suspend(() => {
-              advance(entry, { _tag: "Settled" })
-              return entry.startup.open
-            }),
-          ),
+          Effect.ensuring(entry.startup.open),
         )
       })
 
@@ -1012,7 +878,7 @@ export const layer = (options?: Options) =>
         let closed = false
         const result = yield* McpClient.connect({
           server: name,
-          target: { type: "attached", transport },
+          config: { type: "attached", transport },
           directory: location.directory,
           elicitation,
           clientInfo: options?.clientInfo,
@@ -1068,7 +934,7 @@ export const layer = (options?: Options) =>
       const overrides = new Map<ServerName, Mcp.ServerConfig | false>()
       const reconcileLock = Semaphore.makeUnsafe(1)
       const reconcile = Effect.fnUntraced(function* () {
-        const servers = state.get()
+        const servers = state.get().servers
         if (!booted) {
           booted = true
           const started = yield* Clock.currentTimeMillis
@@ -1080,7 +946,7 @@ export const layer = (options?: Options) =>
           // Initial connections stay asynchronous so one slow server does not block Location startup.
           for (const [name, entry] of entries) {
             if (entry.config.disabled) {
-              advance(entry, { _tag: "Disabled" })
+              entry.status = { status: "disabled" }
               entry.startup.openUnsafe()
               yield* bus.publish(McpEvent.StatusChanged, { server: name })
               continue
@@ -1088,7 +954,7 @@ export const layer = (options?: Options) =>
             fork(
               Effect.gen(function* () {
                 // connect() or disconnect() may have settled the server while this startup waited to run.
-                if (!starting(entry.phase)) return yield* entry.startup.open
+                if (entry.status.status !== "pending") return yield* entry.startup.open
                 yield* entry.connection.start
               }).pipe(locks.withLock(name)),
             )
@@ -1117,7 +983,7 @@ export const layer = (options?: Options) =>
             // add() or remove() may have replaced or deleted the entry while we waited for the lock.
             const entry = entries.get(name)
             if (!entry || entry.integrationID !== integrationID) return
-            if (disabled(entry.phase)) return
+            if (entry.status.status === "disabled") return
             yield* entry.connection.stop
             yield* entry.connection.start
           }).pipe(locks.withLock(name))
@@ -1127,32 +993,30 @@ export const layer = (options?: Options) =>
           .subscribe(Credential.Event.Switched)
           .pipe(Stream.runForEach((event) => Effect.sync(() => fork(reconnect(event.data.integrationID))))),
       )
-      // Runtime `add`/`remove` overrides seed initial state so downstream transforms (codemode defaults,
-      // plugin updates, and managed policy denials) still see and govern runtime-added servers. Skipping
-      // `editor.set` only for runtime-removed names keeps third-party plugin `set` semantics unchanged
-      // while eliminating separate `removed` tombstones from `Data`.
       const state: State.Interface<Data, Editor> = State.create<Data, Editor>({
         name: "mcp",
-        initial: () =>
-          new Map(
+        initial: () => ({
+          servers: new Map(
             Array.from(overrides).flatMap(([name, config]) =>
               config === false ? [] : [[name, cloneConfig(config)] as const],
             ),
           ),
-        editor: (servers) => ({
-          list: () => Array.from(servers),
-          get: (server) => servers.get(ServerName.make(server)),
+          removed: new Set(Array.from(overrides).flatMap(([name, config]) => (config === false ? [name] : []))),
+        }),
+        editor: (editor) => ({
+          list: () => Array.from(editor.servers),
+          get: (server) => editor.servers.get(ServerName.make(server)),
           set: (server, serverConfig) => {
             const name = ServerName.make(server)
-            if (overrides.get(name) === false) return
-            servers.set(name, cloneConfig(serverConfig))
+            if (editor.removed.has(name)) return
+            editor.servers.set(name, cloneConfig(serverConfig))
           },
           update: (server, update) => {
-            const current = servers.get(ServerName.make(server))
+            const current = editor.servers.get(ServerName.make(server))
             if (!current) return
             update(current)
           },
-          remove: (server) => servers.delete(ServerName.make(server)),
+          remove: (server) => editor.servers.delete(ServerName.make(server)),
         }),
         notify: () => State.reconcile(root, fork, () => reconcileLock.withPermit(reconcile())),
       })
@@ -1166,7 +1030,7 @@ export const layer = (options?: Options) =>
             .map(
               ([name, entry]): ServerInfo => ({
                 name,
-                status: status(entry),
+                status: entry.status,
                 title: entry.connection.client?.title,
                 integrationID: entry.integrationID,
               }),
@@ -1193,7 +1057,7 @@ export const layer = (options?: Options) =>
             Effect.gen(function* () {
               const entry = yield* requireServer(name)
               yield* entry.connection.stop
-              advance(entry, { _tag: "Disabled" })
+              entry.status = { status: "disabled" }
               yield* bus.publish(McpEvent.StatusChanged, { server: name })
             }).pipe(locks.withLock(name)),
           )
@@ -1223,10 +1087,9 @@ export const layer = (options?: Options) =>
           const now = yield* Clock.currentTimeMillis
           yield* Effect.all(
             Array.from(entries.values()).flatMap((entry) => {
-              const attempt = starting(entry.phase)
-              if (!attempt) return []
-              const remaining = attempt.started + STARTUP_GRACE_MS - now
-              return remaining > 0 ? [attempt.settled.await.pipe(Effect.raceFirst(Effect.sleep(remaining)))] : []
+              if (entry.status.status !== "pending" || !entry.attempt) return []
+              const remaining = entry.attempt.started + STARTUP_GRACE_MS - now
+              return remaining > 0 ? [entry.attempt.settled.await.pipe(Effect.raceFirst(Effect.sleep(remaining)))] : []
             }),
             { concurrency: "unbounded", discard: true },
           )
@@ -1254,7 +1117,7 @@ export const layer = (options?: Options) =>
             return yield* new ToolCallError({
               server,
               tool: input.name,
-              message: unavailable(server, offline(target.entry.phase)),
+              message: unavailable(server, target.entry.status),
             })
           return yield* target.entry.connection.recovering(target.client, call).pipe(failed("server"))
         }),
@@ -1329,7 +1192,7 @@ export const layer = (options?: Options) =>
         getSkill: Effect.fn("MCP.getSkill")(function* (input) {
           const name = ServerName.make(input.server)
           const target = yield* connected(name)
-          if (!target.client) return yield* Effect.fail(new Error(unavailable(name, offline(target.entry.phase))))
+          if (!target.client) return yield* Effect.fail(new Error(unavailable(name, target.entry.status)))
           return yield* target.entry.connection.recovering(target.client, (connection) =>
             connection.skills
               ? connection.skills.get(input.uri)
@@ -1339,7 +1202,7 @@ export const layer = (options?: Options) =>
         readSkill: Effect.fn("MCP.readSkill")(function* (input) {
           const name = ServerName.make(input.server)
           const target = yield* connected(name)
-          if (!target.client) return yield* Effect.fail(new Error(unavailable(name, offline(target.entry.phase))))
+          if (!target.client) return yield* Effect.fail(new Error(unavailable(name, target.entry.status)))
           return yield* target.entry.connection.recovering(target.client, (connection) =>
             connection.skills
               ? connection.skills.read(input.entry, input.ref)
@@ -1362,11 +1225,10 @@ export const layer = (options?: Options) =>
             name: input.name,
             arguments: input.arguments,
             status: { status: "pending" },
-            // Only a resumed subscription keeps the event IDs it delivered; one given a cursor starts over from it.
-            position:
-              input.cursor === undefined
-                ? (existing?.position ?? { cursor: null, seen: [] })
-                : { cursor: input.cursor, seen: [] },
+            position: {
+              cursor: input.cursor ?? existing?.position.cursor ?? null,
+              seen: existing?.position.seen ?? [],
+            },
           }
           followed.set(id, sub)
           yield* bus.publish(McpEvent.ExperimentalSubscriptionChanged, { id })

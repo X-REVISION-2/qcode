@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { docsSectionTitles, type DocsSection, type DocsNavLabel } from "../src/docs/lib/navigation"
+import { docsNavigation, docsSectionTitles, type DocsSection, type DocsNavLabel } from "../src/docs/lib/navigation"
 
 describe("localized docs navigation", () => {
   const section: DocsSection = {
@@ -47,5 +47,20 @@ describe("localized docs navigation", () => {
     expect(english.title).toBe("Docs")
     expect(english.groups[0].title).toBe("Configure")
     expect(english.groups[0].items.map((item) => item.title)).toEqual(["Intro", "Instructions", "Go"])
+  })
+})
+
+describe("automatic docs navigation", () => {
+  test("adds new pages to the closest group without changing curated order or duplicating pages", () => {
+    const sections = docsNavigation([
+      { slug: "console/api/new-page", title: "New page" },
+      { slug: "console/api/models", title: "Duplicate" },
+      { slug: "new-root-page", title: "Root page" },
+    ])
+    const api = sections.find((section) => section.key === "console")!.groups.find((group) => group.title === "API")!
+    expect(api.items.map((item) => item.slug)).toEqual([
+      "console/api", "console/api/models", "console/api/inference", "console/api/providers", "console/api/usage-export", "console/api/new-page",
+    ])
+    expect(sections[0].groups[0].items.at(-1)).toEqual({ slug: "new-root-page", title: "Root page" })
   })
 })

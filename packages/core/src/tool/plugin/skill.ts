@@ -51,7 +51,8 @@ export const Plugin = {
               return yield* Effect.gen(function* () {
                 yield* permission.assert({
                   action: name,
-                  ...(yield* skills.approval(skill.id)),
+                  resources: [skill.id],
+                  save: [skill.id],
                   ...Permission.invocation(context),
                 })
                 const { directory, output: content } = yield* Skill.prepare(

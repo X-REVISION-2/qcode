@@ -115,6 +115,32 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
             },
           ],
         })
+      if (url.pathname === "/api/experimental/session/stats") {
+        const tokens = { input: 100, output: 20, reasoning: 0, cache: { read: 0, write: 0 } }
+        return json({
+          data: {
+            range: { from: 1, to: 3 },
+            sessions: 1,
+            subagents: 0,
+            prompts: 1,
+            steps: 2,
+            tokens,
+            cost: 0.03,
+            tools: { mode: "none" },
+            activeDays: 1,
+            streak: 1,
+            activity: [],
+            models: [
+              { model: session.model, steps: 1, tokens, cost: 0.01 },
+              { model: { ...session.model, variant: "high" }, steps: 1, tokens, cost: 0.02 },
+            ],
+          },
+        })
+      }
+      if (url.pathname === "/api/experimental/usage/mistral") {
+        const budget = { usedPercent: 0, remaining: 0, total: 0, currency: "USD", resetsAt: Date.parse(resetsAt) }
+        return json({ location, data: { api: budget, vibe: { ...budget, remaining: 10, total: 10 } } })
+      }
       if (url.pathname === "/api/experimental/usage/limits") return json({ location, data: limits })
       return undefined
     },
@@ -132,6 +158,14 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
   )
 
   await setup.mockInput.typeText("/usage")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame(
+    (frame) =>
+      frame.includes("Provider usage") &&
+      frame.includes("OpenCode · 240 tokens · $0.03") &&
+      frame.includes("Mistral API · $0.00 of $0.00 left") &&
+      frame.includes("Mistral Vibe · $10.00 of $10.00 left"),
+  )
   setup.mockInput.pressEnter()
   // Shared money would look counted twice on every row, so only the selected model shows its amount.
   await setup.waitForFrame(

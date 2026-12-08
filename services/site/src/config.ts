@@ -5,7 +5,7 @@ export const config = {
   consoleMarketingEnabled: import.meta.env.VITE_CONSOLE_MARKETING_ENABLED === "true",
 
   // Base URL
-  baseUrl: "https://opencode.ai",
+  baseUrl: "https://xr2.dev",
 
   // GitHub
   github: {
@@ -19,7 +19,7 @@ export const config = {
   // Social links
   social: {
     twitter: "https://x.com/opencode",
-    discord: "https://discord.gg/opencode",
+    discord: "https://github.com/X-REVISION-2/qcode",
   },
 
   // Static stats (used on landing page)

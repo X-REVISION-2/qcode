@@ -13,6 +13,7 @@ import {
   TransportError,
   InvalidProviderOutputError,
   InvalidRequestError,
+  QuotaExceededError,
   RateLimitError,
   UnknownProviderError,
   type UserMessage,
@@ -51,6 +52,7 @@ import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { SessionUsage } from "@opencode/core/session/usage"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { Plugin } from "@opencode/core/plugin"
@@ -62,6 +64,7 @@ import { QuestionTool } from "@opencode/core/tool/plugin/question"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
@@ -153,6 +156,7 @@ const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
 const replacementModel = testModel("replacement")
+const fallbackModel = LanguageModel.make({ id: "backup", provider: "alternate", route: AnthropicMessages.route })
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
 const unknownContextModel = testModel("unknown-context", { context: 0, output: 32_000 })
@@ -241,6 +245,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    goBackup: undefined as LanguageModel | undefined,
     compaction,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
@@ -365,7 +370,12 @@ const layer = Layer.unwrap(
       resolve: (session) =>
         state.modelResolveHook.pipe(
           Effect.map(() => {
-            const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
+            const selected =
+              session.model?.providerID === "alternate" && session.model.id === "backup"
+                ? fallbackModel
+                : session.model?.id === "replacement"
+                  ? replacementModel
+                  : state.currentModel
             return SessionRunnerModel.resolved(selected, {
               capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
               cost: [],
@@ -456,6 +466,16 @@ const layer = Layer.unwrap(
       Snapshot.node.replace(Snapshot.noopLayer),
       LayerNodePlatform.llmClient.replace(testLLM),
       SessionRunnerModel.node.replace(models),
+      ModelResolver.node.replace(
+        Layer.mock(ModelResolver.Service, {
+          goFailover: (current, id) =>
+            Effect.sync(() =>
+              id === "test-go-backup" && current.ref.providerID === "opencode-go" && state.goBackup
+                ? { ...current, model: state.goBackup }
+                : undefined,
+            ),
+        }),
+      ),
       InstructionBuiltIns.node.replace(systemContext),
       InstructionDiscovery.node.replace(instructionContext),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
@@ -475,13 +495,21 @@ const layer = Layer.unwrap(
       SessionExecution.Service,
       Effect.gen(function* () {
         const sessionRunner = yield* SessionRunner.Service
-        function drain(sessionID: Session.ID, at: SessionRunner.Position): Effect.Effect<void, SessionRunner.RunError> {
+        function drain(
+          sessionID: Session.ID,
+          force: boolean,
+          continuation?: SessionRunner.Continuation,
+        ): Effect.Effect<void, SessionRunner.RunError> {
           return sessionRunner
-            .drain({ sessionID, at })
-            .pipe(Effect.flatMap((result) => (result._tag === "Complete" ? Effect.void : drain(sessionID, result.at))))
+            .drain({ sessionID, force, continuation })
+            .pipe(
+              Effect.flatMap((result) =>
+                result._tag === "Complete" ? Effect.void : drain(sessionID, false, result.continuation),
+              ),
+            )
         }
         const coordinator = yield* SessionRunCoordinator.make<Session.ID, SessionRunner.RunError>({
-          drain: (sessionID, force) => drain(sessionID, { _tag: "Fresh", forced: force }),
+          drain: (sessionID, force) => drain(sessionID, force),
         })
         return SessionExecution.Service.of({
           active: coordinator.active,
@@ -543,7 +571,7 @@ const layer = Layer.unwrap(
         Model.node.replace(promptModels),
         SessionExecution.node.replace(execution),
       ],
-    )
+    ).pipe(Layer.provideMerge(config))
   }),
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
 const it = testEffect(layer)
@@ -993,7 +1021,7 @@ function* verifyPartialFlushOnInterruption(s: Scenario, kind: FragmentKind) {
   )
 
   const runner = yield* SessionRunner.Service
-  const fiber = yield* runner.drain({ sessionID, at: { _tag: "Fresh", forced: true } }).pipe(Effect.forkChild)
+  const fiber = yield* runner.drain({ sessionID, force: true }).pipe(Effect.forkChild)
   yield* Deferred.await(streamed)
   yield* Fiber.interrupt(fiber)
   expect(yield* s.context).toMatchObject([
@@ -1037,7 +1065,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push(TestLLM.text("Generated title", "text-title"), Stream.never)
     const renamed = yield* watchRename(sessionID)
     const runner = yield* SessionRunner.Service
-    const fiber = yield* runner.drain({ sessionID, at: { _tag: "Fresh", forced: true } }).pipe(Effect.forkChild)
+    const fiber = yield* runner.drain({ sessionID, force: true }).pipe(Effect.forkChild)
     yield* Fiber.join(renamed)
 
     expect((yield* s.session.get(sessionID)).title).toBe("Generated title")
@@ -1168,7 +1196,6 @@ describe("SessionRunnerLLM", () => {
         id: Tool.CallID.make("call-location"),
         progress: expect.any(Function),
         cancel: expect.anything(),
-        tool: { call: expect.any(Function) },
       },
     ])
     expect(Array.from(yield* Fiber.join(progressFiber))[0]?.data.metadata).toEqual({ phase: "reading" })
@@ -1381,7 +1408,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.admit("Before moving")
     yield* s.llm.push(TestLLM.text("Done", "text-done"))
     const stream = yield* s.llm.gate()
-    const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: false }).pipe(Effect.forkChild)
     yield* stream.started
     yield* s.sessionInbox.admit({
       id: SessionMessage.ID.create(),
@@ -1398,12 +1425,12 @@ describe("SessionRunnerLLM", () => {
     yield* stream.release
     const moved = yield* Fiber.join(run)
 
-    expect(moved).toEqual(SessionRunner.DrainResult.Moved({ at: { _tag: "BetweenTurns" } }))
+    expect(moved).toEqual(SessionRunner.DrainResult.Moved({ stepped: true }))
     expect(idles).toEqual([])
     if (moved._tag !== "Moved") throw new Error("Expected a Location handoff")
 
     // The destination drain has nothing to promote but still owes the idle hook for the step before the move.
-    yield* runner.drain({ sessionID, at: moved.at })
+    yield* runner.drain({ sessionID, force: false, stepped: moved.stepped })
 
     expect(idles).toEqual([sessionID])
     expect(s.requests).toHaveLength(1)
@@ -1645,9 +1672,7 @@ describe("SessionRunnerLLM", () => {
       },
     })
 
-    expect(yield* runner.drain({ sessionID })).toEqual(
-      SessionRunner.DrainResult.Moved({ at: { _tag: "Fresh", forced: false } }),
-    )
+    expect(yield* runner.drain({ sessionID, force: false })).toEqual(SessionRunner.DrainResult.Moved({}))
 
     // Compaction needs the model and instructions, so it reads them and fails; the move does not.
     expect(reads).toBe(1)
@@ -1782,7 +1807,7 @@ describe("SessionRunnerLLM", () => {
       TestLLM.text("Continued", "entry-continuation"),
     )
     const stream = yield* s.llm.gate()
-    const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: false }).pipe(Effect.forkChild)
     yield* stream.started
     const compaction = yield* s.sessionInbox.admitCompaction({
       id: SessionMessage.ID.create(),
@@ -1804,13 +1829,13 @@ describe("SessionRunnerLLM", () => {
     yield* stream.release
     const moved = yield* Fiber.join(run)
 
-    expect(moved).toEqual(SessionRunner.DrainResult.Moved({ at: { _tag: "Continue", step: 2 } }))
+    expect(moved).toEqual(SessionRunner.DrainResult.Moved({ continuation: { step: 2 } }))
     expect(s.requests).toHaveLength(1)
     expect(yield* SessionInbox.find(s.db, compaction.id)).toMatchObject({ id: compaction.id })
     if (moved._tag !== "Moved") throw new Error("Expected a Location handoff")
 
     // Location entry considers queued controls even when model work carries across the move.
-    yield* runner.drain({ sessionID, at: moved.at })
+    yield* runner.drain({ sessionID, force: false, continuation: moved.continuation })
 
     expect(s.requests).toHaveLength(3)
     expect(userTexts(s.requests[2])[0]).toContain("<summary>\n## Objective\n- Entry summary\n</summary>")
@@ -2799,7 +2824,7 @@ describe("SessionRunnerLLM", () => {
       ])
       // An advisory drain must not redeliver either steer or rerun compaction.
       const runner = yield* SessionRunner.Service
-      yield* runner.drain({ sessionID })
+      yield* runner.drain({ sessionID, force: false })
       expect(s.requests).toHaveLength(3)
     })
   }
@@ -4866,7 +4891,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.admit("A")
     yield* s.llm.push(TestLLM.stop(), TestLLM.stop(), TestLLM.stop())
     const stream = yield* s.llm.gate()
-    const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: false }).pipe(Effect.forkChild)
     yield* stream.started
 
     yield* s.session.prompt({ sessionID, text: "B", delivery: "queue", resume: false })
@@ -4890,7 +4915,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.admit("A")
     yield* s.llm.push(TestLLM.stop(), TestLLM.stop())
     const stream = yield* s.llm.gate()
-    const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: false }).pipe(Effect.forkChild)
     yield* stream.started
 
     yield* s.sessionInbox.admit({
@@ -4910,7 +4935,7 @@ describe("SessionRunnerLLM", () => {
     yield* stream.release
 
     expect({ result: yield* Fiber.join(run), location: (yield* s.session.get(sessionID)).location }).toEqual({
-      result: SessionRunner.DrainResult.Moved({ at: { _tag: "BetweenTurns" } }),
+      result: SessionRunner.DrainResult.Moved({ stepped: true }),
       location,
     })
     expect(s.requests.map(userTexts)).toEqual([["A"], ["A"]])
@@ -4995,7 +5020,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push(TestLLM.stop())
 
     const runner = yield* SessionRunner.Service
-    yield* runner.drain({ sessionID, promotable: "steer" })
+    yield* runner.drain({ sessionID, force: false, promotable: "steer" })
 
     expect(s.requests).toHaveLength(1)
     expect(userTexts(s.requests[0])).toEqual(["Steer now"])
@@ -5012,7 +5037,7 @@ describe("SessionRunnerLLM", () => {
     })
 
     const runner = yield* SessionRunner.Service
-    yield* runner.drain({ sessionID, promotable: "steer" })
+    yield* runner.drain({ sessionID, force: false, promotable: "steer" })
 
     // Control work is scope-independent between turns: the barrier is consumed
     // even though the drain never promotes queued input.
@@ -5033,7 +5058,7 @@ describe("SessionRunnerLLM", () => {
     })
 
     const runner = yield* SessionRunner.Service
-    yield* runner.drain({ sessionID, promotable: "steer" })
+    yield* runner.drain({ sessionID, force: false, promotable: "steer" })
 
     // Enqueue order holds: the queued prompt is next in line, so nothing runs.
     expect(s.requests).toHaveLength(0)
@@ -6098,7 +6123,7 @@ describe("SessionRunnerLLM", () => {
     )
 
     const runner = yield* SessionRunner.Service
-    const run = yield* runner.drain({ sessionID, at: { _tag: "Fresh", forced: true } }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: true }).pipe(Effect.forkChild)
     yield* tools.started
     yield* Fiber.join(streamed)
     yield* Fiber.interrupt(run)
@@ -6172,7 +6197,7 @@ describe("SessionRunnerLLM", () => {
     )
 
     const runner = yield* SessionRunner.Service
-    const run = yield* runner.drain({ sessionID, at: { _tag: "Fresh", forced: true } }).pipe(Effect.forkChild)
+    const run = yield* runner.drain({ sessionID, force: true }).pipe(Effect.forkChild)
     yield* tools.started
     yield* Deferred.await(streamingSecond)
     yield* Fiber.interrupt(run)
@@ -6574,6 +6599,38 @@ describe("SessionRunnerLLM", () => {
       { type: "user" },
       Expected.assistant({ finish: "stop" }, [Expected.text("Recovered")]),
     ])
+  })
+
+  scenario("hands off on quota exhaustion with existing tool results and the same callable tools", function* (s) {
+    const config = yield* Config.Test
+    yield* config.setEntries([
+      ...(yield* config.entries()),
+      new Document({
+        type: "document",
+        info: new Info({
+          experimental: new ConfigExperimental.Info({ model_fallbacks: ["fake/fake-model", "alternate/backup"] }),
+        }),
+      }),
+    ])
+    yield* s.llm.push(
+      Stream.concat(
+        Stream.fromIterable([
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "before-quota", name: "echo", input: { text: "before handoff" } }),
+        ]),
+        Stream.fail(new AIError({ reason: new QuotaExceededError({ message: "Plan exhausted" }) })),
+      ),
+      TestLLM.toolCall("after-quota", "echo", { text: "after handoff" }),
+      TestLLM.text("Finished on fallback", "fallback-finished"),
+    )
+
+    yield* s.runPrompt("Run the tools")
+
+    expect(s.requests.map((request) => String(request.model.id))).toEqual(["fake-model", "backup", "backup"])
+    expect(s.requests[1]?.tools.map((tool) => tool.name)).toEqual(s.requests[0]?.tools.map((tool) => tool.name))
+    expect(s.requests[1]?.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool"])
+    expect(JSON.stringify(s.requests[1]?.messages)).toContain("before handoff")
+    expect(s.executions).toEqual(["before handoff", "after handoff"])
   })
 
   scenario("uses a larger provider retry-after delay", function* (s) {
@@ -7136,6 +7193,50 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.runPrompt("Do not retry").pipe(Effect.flip)).toBe(failure)
     expect(s.requests).toHaveLength(1)
     expect(yield* recordedEventTypes(sessionID)).not.toContain("session.retry.scheduled.1")
+  })
+
+  scenario("retries a Go quota refusal on the backup before trying a different model", function* (s) {
+    const config = yield* Config.Test
+    yield* config.setEntries([
+      ...(yield* config.entries()),
+      new Document({
+        type: "document",
+        info: new Info({
+          experimental: new ConfigExperimental.Info({
+            go_failover: "test-go-backup",
+            model_fallbacks: ["alternate/backup"],
+          }),
+        }),
+      }),
+    ])
+    s.currentModel = LanguageModel.make({ id: "go-model", provider: "opencode-go", route: OpenAIChat.route })
+    s.goBackup = LanguageModel.update(s.currentModel, { options: { headers: { "x-test-go-backup": "yes" } } })
+    yield* s.llm.push(
+      Stream.fail(
+        RequestExecutor.httpFailure({
+          message: "Go quota reached",
+          url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+          status: 429,
+          responseHeaders: {},
+          responseBody: JSON.stringify({ error: { type: "GoUsageLimitError" } }),
+        }),
+      ),
+      TestLLM.toolCall("go-backup-tool", "echo", { text: "backup tool" }),
+      TestLLM.text("Finished with the Go backup", "go-backup-finished"),
+    )
+    yield* s.runPrompt("Use the Go model")
+
+    expect(s.requests.map((request) => String(request.model.id))).toEqual(["go-model", "go-model", "go-model"])
+    expect(s.requests.map((request) => request.model.options?.headers?.["x-test-go-backup"])).toEqual([
+      undefined,
+      "yes",
+      "yes",
+    ])
+    expect(s.executions).toEqual(["backup tool"])
+
+    yield* s.llm.push(TestLLM.text("Back on the active key", "go-active-finished"))
+    yield* s.runPrompt("Use the active key again")
+    expect(s.requests.at(-1)?.model.options?.headers?.["x-test-go-backup"]).toBeUndefined()
   })
 
   scenario("records OpenCode Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {

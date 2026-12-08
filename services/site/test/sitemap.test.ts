@@ -104,9 +104,9 @@ describe("sitemap", () => {
     expect(new Set(urls).size).toBe(urls.length)
   })
 
-  test("lists localized pages in every locale with hreflang alternates, and legal pages once", () => {
+  test("lists English pages and legal pages once", () => {
     expect(urls.filter((url) => strip(new URL(url).pathname) === "/")).toHaveLength(LOCALES.length)
-    expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="zh-Hans" href="${config.baseUrl}/zh/product"/>`)
+    expect(xml).not.toContain(`hreflang="zh-Hans"`)
     expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="x-default" href="${config.baseUrl}/product"/>`)
     legalDocuments.forEach((document) => {
       expect(urls.filter((url) => url.endsWith(document.path))).toEqual([`${config.baseUrl}${document.path}`])

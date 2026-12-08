@@ -65,7 +65,7 @@ export function OpenSourceProof(props: {
         {licence}
         <p data-slot="stars">
           <span data-slot="value">{stars()}</span>
-          <span data-slot="label">{i18n.t("home.growth.githubStars")}</span>
+          <span data-slot="label">{"GitHub stars"}</span>
         </p>
       </Show>
       {/* While the numbers stream in, an empty wall keeps its place. */}
@@ -81,7 +81,7 @@ export function OpenSourceProof(props: {
           <svg data-slot="star" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 .75l2.2 4.6 5.05.65-3.7 3.5.95 5L8 12.05 3.5 14.5l.95-5-3.7-3.5 5.05-.65z" />
           </svg>
-          {i18n.t("home.openSource.star")}
+          {"Star on GitHub"}
           <span data-slot="count" aria-hidden="true">
             {compactStars()}
           </span>
@@ -99,13 +99,13 @@ export function OpenSourceProof(props: {
             data-variant="neutral"
             data-slot="fork-button"
           >
-            {i18n.t("home.fork.button")}
+            {"Fork on GitHub"}
             <ExternalArrow />
             <NewTab />
           </a>
         </Show>
         <a href={links.contributing} target="_blank" rel="noopener" data-component="site-button" data-variant="neutral">
-          {i18n.t("home.openSource.contribute")}
+          {"Contribute"}
           <ExternalArrow />
           <NewTab />
         </a>
@@ -146,7 +146,7 @@ function AvatarWall(props: { people: Contributor[]; after?: () => number | undef
     <>
       <Show when={link()}>
         <h3 id={id} data-slot="sr-only">
-          {i18n.t("home.openSource.contributors")}
+          {"OpenCode contributors"}
         </h3>
       </Show>
       <ul
@@ -155,7 +155,7 @@ function AvatarWall(props: { people: Contributor[]; after?: () => number | undef
         ref={wall}
         role={link() ? "list" : "img"}
         aria-labelledby={link() ? id : undefined}
-        aria-label={link() ? undefined : i18n.t("home.openSource.avatars")}
+        aria-label={link() ? undefined : "Avatars of OpenCode contributors"}
         data-design="avatarLink avatarAnimation avatarStagger"
         data-links={link() ? "" : undefined}
         data-entrance

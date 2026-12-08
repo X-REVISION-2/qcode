@@ -2564,6 +2564,61 @@ test("providers: switching Console accounts keeps the list until the new workspa
   await expect(connected).not.toHaveAttribute("data-flashed")
 })
 
+test("models: enables, reorders, and disables connected fallbacks", async ({ page }) => {
+  const order = ["openai/gpt-test", "anthropic/claude-test"]
+  await mockWorkspace(page, {
+    name: "Settings demo",
+    directory,
+    provider: {
+      all: [
+        { id: "openai", name: "OpenAI", models: { "gpt-test": { id: "gpt-test", name: "GPT Test" } } },
+        { id: "anthropic", name: "Anthropic", models: { "claude-test": { id: "claude-test", name: "Claude Test" } } },
+      ],
+      connected: ["openai", "anthropic"],
+      default: {},
+    },
+    configEntries: [{ type: "document", info: { experimental: { model_fallbacks: order.slice(0, 1) } } }],
+    sessions: [],
+  })
+  await page.goto("/settings?tab=models")
+  const settings = page.getByTestId("settings-screen")
+  const enabled = settings.getByRole("list", { name: "Enabled fallback models" })
+  const available = settings.getByRole("list", { name: "Available fallback models" })
+  const save = settings.getByRole("button", { name: "Save fallback order" })
+  await expect(enabled.getByRole("switch", { name: "Enable GPT Test for fallback" })).toBeChecked()
+  await expect(save).toBeDisabled()
+
+  async function verifySave(refs: string[]) {
+    const patched = page.waitForRequest(
+      (request) => request.method() === "PATCH" && new URL(request.url()).pathname === "/api/experimental/config",
+    )
+    await save.click()
+    expect((await patched).postDataJSON()).toEqual({ experimental: { model_fallbacks: refs } })
+    await expect(save).toBeDisabled()
+  }
+
+  await available
+    .getByRole("switch", { name: "Enable Claude Test for fallback" })
+    .locator("..")
+    .locator('[data-slot="switch-control"]')
+    .click()
+  await enabled.getByRole("button", { name: "Move Claude Test up" }).click()
+  await expect(enabled.getByRole("listitem").first()).toContainText("Claude Test")
+  await verifySave(order.toReversed())
+
+  await enabled
+    .getByRole("switch", { name: "Enable Claude Test for fallback" })
+    .locator("..")
+    .locator('[data-slot="switch-control"]')
+    .click()
+  await enabled
+    .getByRole("switch", { name: "Enable GPT Test for fallback" })
+    .locator("..")
+    .locator('[data-slot="switch-control"]')
+    .click()
+  await verifySave([])
+})
+
 test("models: a Console provider picked on Providers opens its collapsed group, then the search types normally", async ({
   page,
 }) => {

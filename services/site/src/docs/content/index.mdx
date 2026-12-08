@@ -12,24 +12,14 @@ OpenCode is an open source coding agent. It’s available as a terminal-based in
   id="install"
   label="Install method"
   tabs={[
-    { label: "curl", code: "curl -fsSL https://opencode.ai/v2/install | bash" },
-    { label: "homebrew", code: "brew install anomalyco/tap/opencode-v2" },
-    { label: "npm", code: "npm install -g @opencode/cli" },
-    { label: "bun", code: "bun install -g --trust @opencode/cli" },
-    { label: "pnpm", code: "pnpm add -g --allow-build=@opencode/cli @opencode/cli" },
-    { label: "yarn", code: "yarn global add @opencode/cli" },
-    { label: "vite+", code: "vp install -g @opencode/cli" },
-    { label: "aur", code: "paru -S opencode-beta" },
-    { label: "mise", code: "mise use -g opencode" },
+    { label: "npx", code: "npx @xr2/qcode@latest install" },
+    { label: "npm", code: "npm install --global @xr2/qcode@latest" }
   ]}
 />
 
-The npm package uses a postinstall script to select the native `opencode` binary for your platform. The Bun and pnpm commands
-explicitly allow the required script; Vite+ requires no additional flag. The mise command requires mise 2026.10.9 or later;
-older versions install OpenCode 1.
+The npm package uses a postinstall script to select the native `opencode` binary for your platform. The npx script executes the npm postinstall script during installation, making it the prefered option.
 
 Windows package managers are not supported.
-
 
 Download a standalone CLI binary for your platform.
 
@@ -47,7 +37,6 @@ Download the latest OpenCode Desktop build for your platform.
 - **Linux (.deb):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-amd64.deb) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-arm64.deb)
 - **Linux (.rpm):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-x86_64.rpm) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-aarch64.rpm)
 - **Linux (AppImage):** [x64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-x86_64.AppImage) · [ARM64](https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-arm64.AppImage)
-
 
 ## Web
 
@@ -73,13 +62,15 @@ the server in a container.
 OpenCode has built-in support for many LLM providers. You can connect to them
 directly [in the TUI](/cli/providers) with `/connect`.
 
-See [Providers](/providers) to configure custom providers.
+See [Providers](https://www.opencode.ai/providers) to configure custom providers.
 
 If you'd like easy access to the best coding models, you can try out
-[OpenCode Console](/console).
+[OpenCode Console](https://www.opencode.ai/console).
 
-You can also try [OpenCode Go](/console/go), a $10/month subscription
+You can also try [OpenCode Go](https://www.opencode.ai/console/go), a $10/month subscription
 plan that grants you access to the best coding models.
+
+If the provider you want to use is not included, you can use any OpenAI compatible API with qcode.
 
 ---
 

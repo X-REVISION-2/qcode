@@ -58,19 +58,19 @@ export function LimitsGraph(props: { href: string }) {
       aria-labelledby={`${id}-title`}
     >
       <div data-slot="heading">
-        <h2 id={`${id}-title`}>{i18n.t("go.graph.period")}</h2>
+        <h2 id={`${id}-title`}>{"Usage"}</h2>
       </div>
 
       <div role="table" aria-labelledby={`${id}-title`} id={`${id}-models`}>
         <div role="row" data-slot="columns">
           <div role="columnheader" data-slot="model-heading">
-            {i18n.t("go.graph.model")}
+            {"Model"}
           </div>
           <div role="columnheader" data-slot="requests-heading">
-            {i18n.t("go.graph.requests")}
+            {"Est. requests / 5h"}
           </div>
           <div role="columnheader" data-slot="allowance-heading">
-            {i18n.t("go.graph.allowance")}
+            {"Monthly usage"}
           </div>
         </div>
         <div role="rowgroup" data-slot="rows">
@@ -86,17 +86,17 @@ export function LimitsGraph(props: { href: string }) {
                 <div role="rowheader" data-slot="model">
                   <bdi>{model.name}</bdi>
                   <Show when={model.fresh}>
-                    <span data-slot="badge">{i18n.t("go.graph.new")}</span>
+                    <span data-slot="badge">{"New"}</span>
                   </Show>
                   <Show when={model.limitedTime}>
-                    <span data-slot="badge">{i18n.t("go.graph.limitedTime")}</span>
+                    <span data-slot="badge">{"Limited Time"}</span>
                   </Show>
                   <Show when={model.regions}>
                     <a
                       data-slot="region"
                       href="https://dev.meta.ai/legal/geographic-use-policy"
-                      aria-label={`${model.name}: ${i18n.t("go.graph.limitedRegions")}`}
-                      title={i18n.t("go.graph.limitedRegions")}
+                      aria-label={`${model.name}: ${"Limited Regions"}`}
+                      title={"Limited Regions"}
                     >
                       <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
                         <circle cx="8" cy="8" r="6" stroke="currentColor" />
@@ -134,7 +134,7 @@ export function LimitsGraph(props: { href: string }) {
         </div>
       </div>
 
-      <div data-slot="axis" aria-hidden="true" title={i18n.t("go.graph.scale")}>
+      <div data-slot="axis" aria-hidden="true" title={"Nonlinear request scale"}>
         <div data-slot="ticks">
           <For each={ticks}>
             {(tick) => <span style={{ "--position": `${position(tick)}%` }}>{compact().format(tick)}</span>}
@@ -157,13 +157,13 @@ export function LimitsGraph(props: { href: string }) {
           }}
         >
           {expanded()
-            ? i18n.t("go.graph.showLess")
+            ? "Show fewer models"
             : i18n.t("go.graph.showAll", { count: format().format(goModels.length) })}
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.25" />
           </svg>
         </button>
-        <a href={props.href}>{i18n.t("go.graph.usageLimits")}</a>
+        <a href={props.href}>{"Usage limits"}</a>
       </figcaption>
     </figure>
   )

@@ -115,7 +115,7 @@ export function ByosOptions() {
       {/* B: every provider's mark in the tools grid's ruled cells, in whole rows of six or four (a
           multiple of 12), then the count. */}
       <div data-option="B wall">
-        <ul aria-label={i18n.t("home.providers.aria")}>
+        <ul aria-label={"Model providers"}>
           <For each={marks.slice(0, marks.length - (marks.length % 12))}>
             {(provider) => (
               <li data-tip={provider.name}>
@@ -126,7 +126,7 @@ export function ByosOptions() {
         </ul>
         <p>
           <Rich
-            value={rich(i18n.t("home.providers.grid"), {
+            value={rich("200+ providers through [models.dev](modelsdev), and local models. [Connect a provider](providers)", {
               modelsdev: "https://models.dev",
               providers: providersLink,
             })}
@@ -135,7 +135,7 @@ export function ByosOptions() {
       </div>
 
       {/* C: the names as one wrapping run, the subscriptions in ink, each with its mark. */}
-      <ul data-option="C names" aria-label={i18n.t("home.providers.aria")}>
+      <ul data-option="C names" aria-label={"Model providers"}>
         <For each={byosOptions.subscriptions}>
           {(item) => (
             <li data-kind="subscription">

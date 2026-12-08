@@ -238,15 +238,15 @@ export function LegalDocument(props: { document: LegalDocumentContent }) {
           { name: props.document.title, path: props.document.path },
         ])}
       />
-      <nav data-component="breadcrumb" aria-label={i18n.t("site.breadcrumb")}>
-        <a href={language.route("/legal")}>{i18n.t("site.footer.legal")}</a>
+      <nav data-component="breadcrumb" aria-label={"Breadcrumb"}>
+        <a href={language.route("/legal")}>{"Legal"}</a>
         <span aria-hidden="true">|</span>
         <span aria-current="page" lang="en">
           {props.document.title}
         </span>
       </nav>
       <Show when={language.locale() !== "en"}>
-        <p data-component="legal-notice">{`${i18n.t("legal.englishOnly")}${sentenceGap(i18n.t("legal.englishOnly"))}${i18n.t("legal.englishGoverns")}`}</p>
+        <p data-component="legal-notice">{`${"This document is available in English only."}${sentenceGap("This document is available in English only.")}${"Where a translation and the English differ, the English version governs."}`}</p>
       </Show>
       <section ref={hero} data-component="hero" data-slot="legal-header" data-view={view()} lang="en" dir="ltr">
         <h1>{props.document.title}</h1>
@@ -835,7 +835,7 @@ export function LegalHub(props: {
         <p>The legal documents for the OpenCode website and hosted services.</p>
       </section>
       <Show when={language.locale() !== "en"}>
-        <p data-component="legal-notice">{`${i18n.t("legal.englishOnly")}${sentenceGap(i18n.t("legal.englishOnly"))}${i18n.t("legal.englishGoverns")}`}</p>
+        <p data-component="legal-notice">{`${"This document is available in English only."}${sentenceGap("This document is available in English only.")}${"Where a translation and the English differ, the English version governs."}`}</p>
       </Show>
       {/* The list is the page: no section titles. In "grouped" the group names are its only headings. */}
       <div data-component="legal-hub" lang="en" dir="ltr">

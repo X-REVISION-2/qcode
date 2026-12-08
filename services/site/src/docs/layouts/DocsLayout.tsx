@@ -114,8 +114,8 @@ export function DocsLayout(props: {
       data-nav-logo
       aria-haspopup="menu"
       aria-expanded="false"
-      aria-label={i18n.t("nav.logoHome")}
-      title={i18n.t("nav.logoHome")}
+      aria-label={"OpenCode Home"}
+      title={"OpenCode Home"}
     >
       <LogoIcon />
     </a>
@@ -188,7 +188,7 @@ export function DocsLayout(props: {
         >
           <script innerHTML={themeMigration + themeScript(false)} />
           <a href="#content" data-component="skip-link">
-            {i18n.t("site.skipToContent")}
+            {"Skip to content"}
           </a>
           <header data-component="topbar">
             {logo()}
@@ -197,7 +197,7 @@ export function DocsLayout(props: {
               type="button"
               data-slot="search-button"
               data-search-open
-              aria-label={i18n.t("docs.search.open")}
+              aria-label={"Search documentation"}
               aria-haspopup="dialog"
             >
               <SearchIcon />
@@ -216,7 +216,7 @@ export function DocsLayout(props: {
               data-component="sidebar"
               data-section-nav
               data-section="nav"
-              aria-label={i18n.t("site.landmark.navigation")}
+              aria-label={"Navigation"}
             >
               <DocsLockup inline="sidebar" home={sectionHrefs.Docs} />
               {logo()}
@@ -245,7 +245,7 @@ export function DocsLayout(props: {
                 and keeps "Contents" in its accessible name. Hidden beside the rail on wide screens. */}
             <Show when={contents.length > 0}>
               <details data-component="contents-menu" data-docs-contents>
-                <summary aria-label={i18n.t("docs.contentsOf", { section: contents[0].title })}>
+                <summary aria-label={`Contents: ${String((contents[0].title) ?? "{{section}}")}`}>
                   <span data-slot="label">
                     <span data-slot="word">{contents[0].title}</span>
                   </span>
@@ -277,7 +277,7 @@ export function DocsLayout(props: {
                   </Show>
                   <Show when={props.set.id === "latest" && !props.translated}>
                     <p data-component="docs-translation-notice" data-pagefind-ignore>
-                      {i18n.t("docs.translation.missing")}
+                      {"This page hasn't been translated yet. Showing the English version."}
                     </p>
                   </Show>
                   {/* A fallback page's article is the English one, so tell readers and search
@@ -288,18 +288,18 @@ export function DocsLayout(props: {
                   </div>
                   <footer data-slot="article-footer" data-pagefind-ignore>
                     <Show when={previous || next}>
-                      <nav aria-label={i18n.t("docs.pages")} data-component="pagination">
+                      <nav aria-label={"Pages"} data-component="pagination">
                         <Show when={previous}>
                           {(page) => (
                             <a href={docsLocaleHref(page().slug, props.set, locale)} rel="prev">
-                              <small>{i18n.t("docs.previous")}</small> {page().title}
+                              <small>{"Previous"}</small> {page().title}
                             </a>
                           )}
                         </Show>
                         <Show when={next}>
                           {(page) => (
                             <a href={docsLocaleHref(page().slug, props.set, locale)} rel="next">
-                              <small>{i18n.t("docs.next")}</small> {page().title}
+                              <small>{"Next"}</small> {page().title}
                             </a>
                           )}
                         </Show>
@@ -309,16 +309,16 @@ export function DocsLayout(props: {
                       {(source) => (
                         <p data-component="edit-link">
                           <a href={`${config.github.repoUrl}/blob/dev/${source()}`} target="_blank" rel="noopener">
-                            {i18n.t("docs.editPage")}
+                            {"Edit this page on GitHub"}
                             <NewTab />
                           </a>
                           <button type="button" data-copy-markdown data-funnel-copy="page-markdown" data-state="idle">
                             <span data-slot="copy-labels" aria-hidden="true">
-                              <span data-label="idle">{i18n.t("docs.copyMarkdown")}</span>
-                              <span data-label="copied">{i18n.t("site.action.copied")}</span>
-                              <span data-label="failed">{i18n.t("site.code.failed")}</span>
+                              <span data-label="idle">{"Copy as Markdown"}</span>
+                              <span data-label="copied">{"Copied"}</span>
+                              <span data-label="failed">{"Failed"}</span>
                             </span>
-                            <span data-slot="sr-only">{i18n.t("docs.copyMarkdownLabel")}</span>
+                            <span data-slot="sr-only">{"Copy page as Markdown"}</span>
                           </button>
                           <span data-slot="sr-only" aria-live="polite" />
                         </p>
@@ -329,17 +329,17 @@ export function DocsLayout(props: {
               </div>
             </main>
 
-            <aside data-component="aside" data-section="aside" aria-label={i18n.t("site.landmark.page")}>
+            <aside data-component="aside" data-section="aside" aria-label={"Page"}>
               <div data-component="docs-aside">
                 <button
                   type="button"
                   data-slot="search"
                   data-search-open
-                  aria-label={i18n.t("docs.search.open")}
+                  aria-label={"Search documentation"}
                   aria-haspopup="dialog"
                   aria-keyshortcuts="Meta+K Control+K /"
                 >
-                  <span>{i18n.t("site.search.label")}</span>
+                  <span>{"Search"}</span>
                   <kbd dir="ltr">⌘K</kbd>
                 </button>
                 <Show when={contents.length > 0}>
@@ -369,26 +369,26 @@ export function DocsLayout(props: {
 // and the Contents bar. {{params}} stay for it to fill in.
 function clientStrings(i18n: I18n) {
   return {
-    system: i18n.t("site.theme.system"),
-    light: i18n.t("site.theme.light"),
-    dark: i18n.t("site.theme.dark"),
-    cycle: i18n.t("site.theme.cycle"),
-    copied: i18n.t("site.code.copied"),
-    copyFailed: i18n.t("docs.copyFailed"),
-    codeFailed: i18n.t("site.code.failedHint"),
-    linkCopied: i18n.t("changelog.share.copied"),
-    markdownCopied: i18n.t("docs.markdownCopied"),
-    noResults: i18n.t("site.search.noResultsFor"),
-    empty: i18n.t("docs.search.empty"),
-    browse: i18n.t("docs.search.browse"),
-    operational: i18n.t("site.status.operationalHeadline"),
-    degraded: i18n.t("site.status.degradedHeadline"),
-    outage: i18n.t("site.status.outageHeadline"),
-    unknown: i18n.t("site.status.unknownHeadline"),
-    normal: i18n.t("site.status.operational"),
-    status: i18n.t("site.footer.status"),
-    statusPrefix: i18n.t("site.status.prefix"),
-    contents: i18n.t("docs.contentsOf"),
+    system: "System",
+    light: "Light",
+    dark: "Dark",
+    cycle: "{{theme}} theme. Switch to {{next}}",
+    copied: "Copied to clipboard",
+    copyFailed: "Couldn't copy",
+    codeFailed: "Couldn't copy. Select the code instead.",
+    linkCopied: "Link copied",
+    markdownCopied: "Copied the page as Markdown",
+    noResults: "No results for “{{query}}”",
+    empty: "{{results}}. Try a shorter word, or {{link}}.",
+    browse: "browse the docs",
+    operational: "All systems operational",
+    degraded: "Degraded performance",
+    outage: "Service disruption",
+    unknown: "Status unavailable",
+    normal: "Normal",
+    status: "Status",
+    statusPrefix: "Status: ",
+    contents: "Contents: {{section}}",
   }
 }
 

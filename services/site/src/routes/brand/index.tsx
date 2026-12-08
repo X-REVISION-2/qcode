@@ -154,7 +154,7 @@ export default function Brand() {
     const copyKey = (action: AssetAction) => `copy:${action.href}`
     const run = (action: AssetAction) => copy(copyKey(action), { url: action.href })
     const done = (action: AssetAction) => action.copy && copied() === copyKey(action)
-    const live = () => (props.actions.some(done) ? i18n.t("site.action.copied") : "")
+    const live = () => (props.actions.some(done) ? "Copied" : "")
     const style = () => siteSettings.brandAssetActions
     // Plain strings for the label and tooltip: reading a JSX prop twice would build it twice and break
     // hydration.
@@ -166,7 +166,7 @@ export default function Brand() {
           data-variant={item.class ? "neutral" : undefined}
           data-tip={item.tip}
           data-tip-align={item.tip ? "center" : undefined}
-          aria-label={i18n.t("brand.ui.actionFor", { label: item.action.label, detail: props.detail })}
+          aria-label={`${String((item.action.label) ?? "{{label}}")} for ${String((props.detail) ?? "{{detail}}")}`}
           onClick={() => run(item.action)}
         >
           {item.label}
@@ -180,7 +180,7 @@ export default function Brand() {
           data-variant={item.class ? "neutral" : undefined}
           data-tip={item.tip}
           data-tip-align={item.tip ? "center" : undefined}
-          aria-label={i18n.t("brand.ui.downloadItem", { label: item.action.label, detail: props.detail })}
+          aria-label={`Download ${String((item.action.label) ?? "{{label}}")} for ${String((props.detail) ?? "{{detail}}")}`}
         >
           {item.label}
           {item.icon}
@@ -221,8 +221,8 @@ export default function Brand() {
             <Item
               action={props.actions[0]}
               class="site-button"
-              label={i18n.t("download.action.download")}
-              tip={i18n.t("brand.ui.downloadLabel", { label: props.actions[0].label })}
+              label={"Download"}
+              tip={`Download ${String((props.actions[0].label) ?? "{{label}}")}`}
             />
             <AssetMenu actions={props.actions.slice(1)} detail={props.detail} done={done} run={run} chevronOnly />
           </div>
@@ -235,7 +235,7 @@ export default function Brand() {
                   action={action}
                   class="site-button"
                   icon={action.copy ? <CopyIcon /> : action.label.includes("SVG") ? <VectorIcon /> : <ImageIcon />}
-                  tip={action.copy ? action.label : i18n.t("brand.ui.downloadLabel", { label: action.label })}
+                  tip={action.copy ? action.label : `Download ${String((action.label) ?? "{{label}}")}`}
                 />
               )}
             </For>
@@ -248,7 +248,7 @@ export default function Brand() {
                 {(action, index) => (
                   <>
                     {index() > 0 ? <span aria-hidden="true"> · </span> : null}
-                    <Item action={action} label={done(action) ? i18n.t("site.action.copied") : action.label} />
+                    <Item action={action} label={done(action) ? "Copied" : action.label} />
                   </>
                 )}
               </For>
@@ -264,7 +264,7 @@ export default function Brand() {
                   class="site-button"
                   label={action.label}
                   icon={<DownloadIcon />}
-                  tip={i18n.t("brand.ui.downloadLabel", { label: action.label })}
+                  tip={`Download ${String((action.label) ?? "{{label}}")}`}
                 />
               )}
             </For>
@@ -348,8 +348,8 @@ export default function Brand() {
           aria-expanded={open() ? "true" : "false"}
           aria-label={
             props.chevronOnly
-              ? i18n.t("brand.ui.moreFormats", { detail: props.detail })
-              : i18n.t("brand.ui.downloadAsset", { detail: props.detail })
+              ? `More formats for ${String((props.detail) ?? "{{detail}}")}`
+              : `Download for ${String((props.detail) ?? "{{detail}}")}`
           }
           onClick={() => {
             setOpen(!open())
@@ -357,7 +357,7 @@ export default function Brand() {
             if (menu) placeMenu(menu)
           }}
         >
-          <Show when={!props.chevronOnly}>{i18n.t("download.action.download")}</Show>
+          <Show when={!props.chevronOnly}>{"Download"}</Show>
           <ChevronIcon />
         </button>
         <Show when={open()}>
@@ -380,7 +380,7 @@ export default function Brand() {
                       }}
                     >
                       <span data-slot="item-label">
-                        {props.done(action) ? i18n.t("site.action.copied") : action.label}
+                        {props.done(action) ? "Copied" : action.label}
                       </span>
                       {props.done(action) ? <CheckIcon /> : <CopyIcon />}
                     </button>
@@ -483,7 +483,7 @@ export default function Brand() {
    * One tab stop per group (the chosen size); the arrow keys move between sizes and choose them.
    */
   const SizeSwitcher = () => (
-    <div data-slot="sizes" role="group" aria-label={i18n.t("brand.ui.badgeSize")}>
+    <div data-slot="sizes" role="group" aria-label={"Badge size"}>
       <For each={badgeSizes}>
         {(size) => (
           <button
@@ -525,15 +525,15 @@ export default function Brand() {
         group: lower(props.group.title),
         theme: theme(),
       })
-      const asset = i18n.t("brand.ui.badgeAsset", { name: detail, size: "{{size}}" })
+      const asset = `the ${String((detail) ?? "{{name}}")}, ${"{{size}}"}px`
       return {
         src: badgeFile(props.group.label, "{{id}}", props.theme, "{{size}}", "svg", props.font),
         zip: badgeZip(props.group.label, "{{id}}", props.font, props.theme),
         markdown: badgeMarkdown(props.group.label, props.group.alt, "{{id}}", "{{size}}", props.font, props.theme),
         alt: `${props.group.alt}, {{style}}, ${theme()}, {{size}}px`,
-        zipLabel: i18n.t("brand.ui.downloadSizes", { detail }),
+        zipLabel: `Download all sizes of the ${String((detail) ?? "{{detail}}")} (ZIP)`,
         asset,
-        copyLabel: i18n.t("brand.ui.actionFor", { label: i18n.t("brand.ui.copyMarkdown"), detail: asset }),
+        copyLabel: `${"Copy Markdown"} for ${String((asset) ?? "{{detail}}")}`,
       }
     }
     const fill = (template: string) =>
@@ -560,7 +560,7 @@ export default function Brand() {
         </div>
         <div data-slot="meta">
           <span data-slot="name">
-            {props.theme === "light" ? i18n.t("site.theme.light") : i18n.t("site.theme.dark")}
+            {props.theme === "light" ? "Light" : "Dark"}
           </span>
           <div data-slot="badge-actions">
             <a
@@ -570,17 +570,17 @@ export default function Brand() {
               data-variant="neutral"
               aria-label={fill(templates().zipLabel)}
             >
-              {i18n.t("download.action.download")}
+              {"Download"}
               <DownloadIcon />
             </a>
             <CopyButton
-              label={i18n.t("brand.ui.copyMarkdown")}
+              label={"Copy Markdown"}
               detail={fill(templates().asset)}
               done={copied() === markdown()}
               onClick={() => copy(markdown(), fill(templates().markdown))}
             />
             <span data-slot="sr-only" aria-live="polite">
-              {copied() === markdown() ? i18n.t("site.action.copied") : ""}
+              {copied() === markdown() ? "Copied" : ""}
             </span>
           </div>
         </div>
@@ -613,7 +613,7 @@ export default function Brand() {
       <div
         data-slot="style-tabs"
         role="tablist"
-        aria-label={i18n.t("brand.ui.badgeStyle")}
+        aria-label={"Badge style"}
         ref={(element) => (state.list = element)}
       >
         <For each={styles()}>
@@ -668,7 +668,7 @@ export default function Brand() {
                 <div
                   role="tabpanel"
                   id={`badges-${props.group.label}-${font.replace(" ", "-")}`}
-                  aria-label={i18n.t("brand.ui.badge", { title: props.group.title })}
+                  aria-label={`${String((props.group.title) ?? "{{title}}")} badge`}
                 >
                   <ul data-slot="badge-grid">
                     <For each={["light", "dark"] as const}>
@@ -716,7 +716,7 @@ export default function Brand() {
       <Meta name="description" content={content().description} />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: language.route("/") },
+          { name: "Home", path: language.route("/") },
           { name: content().hero.title, path: language.route("/brand") },
         ])}
       />
@@ -780,7 +780,7 @@ export default function Brand() {
                       <div data-slot="meta">
                         <span data-slot="name">{asset.name}</span>
                         <Actions
-                          actions={svgActions(asset.file, asset.png, asset.svg, i18n.t("brand.ui.copySvg"))}
+                          actions={svgActions(asset.file, asset.png, asset.svg, "Copy SVG")}
                           detail={i18n.t("brand.ui.familyAsset", {
                             family: lower(family.title),
                             name: lower(asset.name),
@@ -870,7 +870,7 @@ export default function Brand() {
                               <div data-slot="meta">
                                 <span data-slot="name">{tile.name}</span>
                                 <Actions
-                                  actions={svgActions(tile.file, tile.png, tile.svg, i18n.t("brand.ui.copySvg"))}
+                                  actions={svgActions(tile.file, tile.png, tile.svg, "Copy SVG")}
                                   detail={i18n.t("brand.ui.variantAsset", {
                                     group: lower(group.name),
                                     row: lower(row.title),
@@ -940,7 +940,7 @@ export default function Brand() {
                                   <button
                                     type="button"
                                     data-slot="format"
-                                    aria-label={i18n.t("brand.ui.copyValue", { format: format[0], value: format[1] })}
+                                    aria-label={`Copy ${String((format[0]) ?? "{{format}}")} ${String((format[1]) ?? "{{value}}")}`}
                                     onClick={() => copy(key, format[1])}
                                   >
                                     <span data-slot="format-name">{format[0]}</span>
@@ -949,7 +949,7 @@ export default function Brand() {
                                       {copied() === key ? <CheckIcon /> : <CopyIcon />}
                                     </span>
                                     <span data-slot="sr-only" aria-live="polite">
-                                      {copied() === key ? i18n.t("site.action.copied") : ""}
+                                      {copied() === key ? "Copied" : ""}
                                     </span>
                                   </button>
                                 )
@@ -1006,7 +1006,7 @@ export default function Brand() {
                   </div>
                   <figcaption>
                     <Marked
-                      text={i18n.t("brand.ui.do", { caption: content().usage.pixels.do })}
+                      text={`[Do](verdict) ${String((content().usage.pixels.do) ?? "{{caption}}")}`}
                       slots={{ verdict: "verdict" }}
                     />
                   </figcaption>
@@ -1019,7 +1019,7 @@ export default function Brand() {
                   </div>
                   <figcaption>
                     <Marked
-                      text={i18n.t("brand.ui.doNot", { caption: content().usage.pixels.dont })}
+                      text={`[Do not](verdict) ${String((content().usage.pixels.dont) ?? "{{caption}}")}`}
                       slots={{ verdict: "verdict" }}
                     />
                   </figcaption>
@@ -1036,7 +1036,7 @@ export default function Brand() {
                       <thead>
                         <tr>
                           <th scope="col">{size.title}</th>
-                          <th scope="col">{i18n.t("brand.ui.stroke")}</th>
+                          <th scope="col">{"Stroke"}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1154,7 +1154,7 @@ export default function Brand() {
                     </div>
                     <figcaption>
                       <Marked
-                        text={i18n.t("brand.ui.doNot", { caption: example.caption })}
+                        text={`[Do not](verdict) ${String((example.caption) ?? "{{caption}}")}`}
                         slots={{ verdict: "verdict" }}
                       />
                     </figcaption>
@@ -1279,7 +1279,7 @@ function PartnerLockup(props: { partner: string }) {
       height="40"
       viewBox="0 0 132 40"
       role="img"
-      aria-label={i18n.t("brand.ui.lockupAlt", { partner: props.partner })}
+      aria-label={`The OpenCode logo × the ${String((props.partner) ?? "{{partner}}")} logo, with 3 strokes of space on each side of the ×.`}
     >
       <svg x="0" y="0" width="32" height="40" viewBox="0 0 240 300">
         <path d={markInner} style={{ fill: "var(--logo-inner)" }} />
@@ -1426,7 +1426,7 @@ function StrokeDiagrams() {
       data-style={siteSettings.strokeDiagram}
       data-design="strokeDiagram"
       role="img"
-      aria-label={i18n.t("brand.ui.strokeAlt")}
+      aria-label={"One stroke is the thickness of the logo's outline, a quarter of its width."}
     >
       <svg data-variant="highlight" width="320" height="210" viewBox="0 0 320 210" aria-hidden="true">
         {logo(112, 48)}
@@ -1563,7 +1563,7 @@ function ClearSpace() {
       height="280"
       viewBox="-8 8 352 280"
       role="img"
-      aria-label={i18n.t("brand.ui.clearSpaceAlt")}
+      aria-label={"The logo with two strokes of clear space on every side. One stroke is the thickness of the logo's outline, a quarter of the logo's width."}
     >
       <defs>
         <pattern id="brand-hatch" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -1597,7 +1597,7 @@ function ClearSpace() {
         <rect data-slot="unit" x="120.5" y="208.5" width="23" height="23" />
         <rect data-slot="unit" x="120.5" y="232.5" width="23" height="23" />
       </g>
-      <Callout x={132} y={196} drop={72} label={i18n.t("brand.ui.oneStroke")} />
+      <Callout x={132} y={196} drop={72} label={"1 stroke"} />
     </svg>
   )
 }
@@ -1624,7 +1624,7 @@ function ClearSpaceWordmark() {
       height="152"
       viewBox="-56 24 520 152"
       role="img"
-      aria-label={i18n.t("brand.ui.clearSpaceWordmarkAlt")}
+      aria-label={"The wordmark with two strokes of clear space on every side. One stroke is the thickness of the wordmark's letters, a seventh of its height."}
     >
       <defs>
         <pattern id="brand-hatch-wordmark" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -1661,7 +1661,7 @@ function ClearSpaceWordmark() {
         <rect data-slot="unit" x="48.5" y="128.5" width="7" height="7" />
         <rect data-slot="unit" x="48.5" y="136.5" width="7" height="7" />
       </g>
-      <Callout x={52} y={124} drop={40} label={i18n.t("brand.ui.oneStroke")} />
+      <Callout x={52} y={124} drop={40} label={"1 stroke"} />
     </svg>
   )
 }

@@ -102,7 +102,7 @@ export function ArcadeScreen(props: {
           ref={startButton}
           type="button"
           data-slot="start"
-          aria-label={i18n.t("site.arcade.pressStartLabel")}
+          aria-label={"Press start"}
           style={{
             "--logo-reveal": `${coinValues.title.reveal}ms`,
             "--logo-cells": pixelLogo?.width ?? 64,
@@ -134,7 +134,7 @@ export function ArcadeScreen(props: {
         <div
           data-slot="menu"
           role="group"
-          aria-label={i18n.t("site.arcade.selectGameLabel")}
+          aria-label={"Select game"}
           onKeyDown={(event) => {
             if (event.key === "ArrowRight" || event.key === "ArrowDown") {
               event.preventDefault()

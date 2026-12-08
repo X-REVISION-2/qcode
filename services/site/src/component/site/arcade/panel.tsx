@@ -93,7 +93,7 @@ export function ArcadePanel(props: { game: Game; frame?: HTMLIFrameElement; onPa
       <div
         ref={base}
         data-slot="stick"
-        aria-label={i18n.t("site.arcade.joystick")}
+        aria-label={"Joystick"}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId)
           track(event)
@@ -143,7 +143,7 @@ export function ArcadePanel(props: { game: Game; frame?: HTMLIFrameElement; onPa
       </div>
 
       <Show when={blocked()}>
-        <p data-slot="note">{i18n.t("site.arcade.bridge")}</p>
+        <p data-slot="note">{"Touch controls need the arcade input bridge on this host."}</p>
       </Show>
     </div>
   )

@@ -73,10 +73,10 @@ export function GoPlanChart(props: { href: string; audience?: "individuals" | "t
     <figure data-component="go-plan-chart" dir={language.dir(language.locale())} aria-labelledby={`${id}-title`}>
       <div data-slot="heading">
         <div>
-          <h2 id={`${id}-title`}>{i18n.t("go.plans.limits")}</h2>
-          <p>{i18n.t("go.plans.description")}</p>
+          <h2 id={`${id}-title`}>{"Limits"}</h2>
+          <p>{"Estimated requests per 5 hours and monthly usage limits by model"}</p>
         </div>
-        <ul data-slot="legend" aria-label={i18n.t("go.plans.legend")}>
+        <ul data-slot="legend" aria-label={"Plans"}>
           <For each={tiers()}>
             {(item) => (
               <li>
@@ -97,11 +97,11 @@ export function GoPlanChart(props: { href: string; audience?: "individuals" | "t
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">{i18n.t("go.graph.model")}</th>
+              <th scope="col">{"Model"}</th>
               <th scope="col" colspan="2">
-                {i18n.t("go.graph.requests")}
+                {"Est. requests / 5h"}
               </th>
-              <th scope="col">{i18n.t("go.graph.allowance")}</th>
+              <th scope="col">{"Monthly usage"}</th>
             </tr>
           </thead>
           <tbody>
@@ -113,17 +113,17 @@ export function GoPlanChart(props: { href: string; audience?: "individuals" | "t
                     <Show when={model.fresh || model.bonus || model.limitedTime || model.regions}>
                       <span data-slot="labels">
                         <Show when={model.fresh}>
-                          <small>{i18n.t("go.graph.new")}</small>
+                          <small>{"New"}</small>
                         </Show>
                         <Show when={model.bonus}>
                           {(bonus) => <small>{i18n.t("go.graph.bonus", { count: bonus() })}</small>}
                         </Show>
                         <Show when={model.limitedTime}>
-                          <small>{i18n.t("go.graph.limitedTime")}</small>
+                          <small>{"Limited Time"}</small>
                         </Show>
                         <Show when={model.regions}>
                           <a href="https://dev.meta.ai/legal/geographic-use-policy">
-                            {i18n.t("go.graph.limitedRegions")}
+                            {"Limited Regions"}
                           </a>
                         </Show>
                       </span>
@@ -194,13 +194,13 @@ export function GoPlanChart(props: { href: string; audience?: "individuals" | "t
           onClick={() => setExpanded(!expanded())}
         >
           {expanded()
-            ? i18n.t("go.graph.showLess")
+            ? "Show fewer models"
             : i18n.t("go.graph.showAll", { count: format().format(goPlanModels.length) })}
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.25" />
           </svg>
         </button>
-        <a href={props.href}>{i18n.t("go.graph.usageLimits")}</a>
+        <a href={props.href}>{"Usage limits"}</a>
       </figcaption>
     </figure>
   )

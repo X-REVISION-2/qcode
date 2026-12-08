@@ -419,6 +419,14 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type UsageLimitsMistralBudget = {
+  usedPercent: number
+  remaining: number
+  total: number
+  currency: string | null
+  resetsAt: number
+}
+
 export type McpProtocol = "legacy" | "auto" | "2026-07-28"
 
 export type ConfigCompactionPercent = string
@@ -1086,6 +1094,8 @@ export type VcsInfo = { provider?: string; branch: VcsBranch }
 export type WebSearchProvider = { id: WebSearchID; name: string }
 
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
+
+export type UsageLimitsMistral = { api: UsageLimitsMistralBudget; vibe: UsageLimitsMistralBudget }
 
 export type ConfigModelCapabilities = {
   tools?: boolean
@@ -2766,6 +2776,8 @@ export type ConfigEntry =
           }
         }
         experimental?: {
+          go_failover?: string | null
+          model_fallbacks?: Array<string>
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
@@ -5246,6 +5258,12 @@ export type ExperimentalUsageLimitsInput = {
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
 
+export type ExperimentalUsageMistralInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalUsageMistralOutput = { location: LocationPublicRef; data: UsageLimitsMistral | null }
+
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
@@ -5256,9 +5274,112 @@ export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly shell?: string | null | undefined
+  readonly experimental?:
+    | { readonly model_fallbacks?: ReadonlyArray<string>; readonly go_failover?: string | null }
+    | undefined
+}
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ServerKnowledgeGraphInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+
+export type ServerKnowledgeGraphOutput = {
+  nodes: Array<{
+    id: string
+    kind: "session" | "memory" | "instructions"
+    title: string
+    project: string
+    external: boolean
+    sessionID?: string | undefined
+  }>
+  edges: Array<{ from: string; to: string }>
+}
+
+export type ServerKnowledgeReadInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ServerKnowledgeReadOutput = {
+  node: {
+    id: string
+    kind: "session" | "memory" | "instructions"
+    title: string
+    project: string
+    external: boolean
+    sessionID?: string | undefined
+  }
+  markdown: string
+  revision?: string | undefined
+}
+
+export type ServerKnowledgeSnapshotInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ServerKnowledgeSnapshotOutput = {
+  node: {
+    id: string
+    kind: "session" | "memory" | "instructions"
+    title: string
+    project: string
+    external: boolean
+    sessionID?: string | undefined
+  }
+  name: string
+  uri: string
+}
+
+export type ServerKnowledgeSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id?: string | undefined
+  readonly title: string
+  readonly revision?: string | undefined
+  readonly markdown: string
+  readonly sessionID?: string | undefined
+}
+
+export type ServerKnowledgeSaveOutput = {
+  node: {
+    id: string
+    kind: "session" | "memory" | "instructions"
+    title: string
+    project: string
+    external: boolean
+    sessionID?: string | undefined
+  }
+  markdown: string
+  revision?: string | undefined
+}
+
+export type ServerKnowledgeInstructionsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly markdown: string
+  readonly revision?: string | undefined
+}
+
+export type ServerKnowledgeInstructionsOutput = {
+  node: {
+    id: string
+    kind: "session" | "memory" | "instructions"
+    title: string
+    project: string
+    external: boolean
+    sessionID?: string | undefined
+  }
+  markdown: string
+  revision?: string | undefined
+}
+
+export type ServerKnowledgeRemoveInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ServerKnowledgeRemoveOutput = void
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput
@@ -5403,6 +5524,12 @@ export type UsageLimitsInput = ExperimentalUsageLimitsInput
 
 /** @deprecated Use `ExperimentalUsageLimitsOutput`. Removed in the next minor. */
 export type UsageLimitsOutput = ExperimentalUsageLimitsOutput
+
+/** @deprecated Use `ExperimentalUsageMistralInput`. Removed in the next minor. */
+export type UsageMistralInput = ExperimentalUsageMistralInput
+
+/** @deprecated Use `ExperimentalUsageMistralOutput`. Removed in the next minor. */
+export type UsageMistralOutput = ExperimentalUsageMistralOutput
 
 /** @deprecated Use `ExperimentalConfigUpdateInput`. Removed in the next minor. */
 export type ConfigUpdateInput = ExperimentalConfigUpdateInput

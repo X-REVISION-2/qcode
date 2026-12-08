@@ -64,11 +64,14 @@ import { LocationProvider, useLocation } from "./context/location"
 import { LocalProvider, useLocal } from "./context/local"
 import { PermissionProvider } from "./context/permission"
 import { DialogModel } from "./component/dialog-model"
+import { DialogKnowledge } from "./component/dialog-knowledge"
+import { DialogGoFailover } from "./component/dialog-go-failover"
+import { DialogModelFallbacks, readFallbackOrder } from "./component/dialog-model-fallbacks"
 import { DialogModelHelp } from "./component/dialog-model-help"
 import { createMLXDownloads, DialogMLXLibrary } from "./component/dialog-mlx-library"
 import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
-import { DialogUsage } from "./component/usage"
+import { DialogProviderUsage } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
 import { DialogConfig } from "./component/dialog-config"
 import { DialogDebug } from "./component/dialog-debug"
@@ -117,6 +120,7 @@ import { ClientMcp } from "./context/client-mcp"
 import { PanelProvider, usePanel } from "./context/panel"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
+import { saveDraft } from "./component/prompt/draft-stash"
 
 const appGlobalBindingCommands = ["session.list", "session.new", "open.menu", "terminal.suspend"] as const
 
@@ -210,6 +214,7 @@ export type TuiInput = {
         readonly renderer: CliRenderer
         readonly mode: ThemeMode | null
         readonly complete: () => void
+        readonly draft?: { text: string; cursor: number; submit: boolean }
       }
     | undefined
   >
@@ -219,9 +224,6 @@ export type TuiInput = {
 export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
   const log = input.log ?? (() => {})
   const global = yield* Global.Service
-  const config = Config.resolve(yield* Effect.tryPromise(() => input.config.get()), {
-    terminalSuspend: process.platform !== "win32",
-  })
   const headers = Service.headers(input.server.endpoint)
   const options = {
     baseUrl: input.server.endpoint.url,
@@ -229,12 +231,20 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     fetch: noTimeoutFetch,
   }
   const api = OpenCode.make(options)
-  const location = yield* Effect.tryPromise(() => api.file.list({ location: { directory: process.cwd() } })).pipe(
-    Effect.map((response) => response.location),
-    Effect.catch(() => Effect.tryPromise(() => api.location.get())),
+  const [config, location, pluginDirectories] = yield* Effect.all(
+    [
+      Effect.tryPromise(() => input.config.get()).pipe(
+        Effect.map((value) => Config.resolve(value, { terminalSuspend: process.platform !== "win32" })),
+      ),
+      Effect.tryPromise(() => api.file.list({ location: { directory: process.cwd() } })).pipe(
+        Effect.map((response) => response.location),
+        Effect.catch(() => Effect.tryPromise(() => api.location.get())),
+      ),
+      Effect.promise(() => localPluginDirectories(process.cwd(), global.config)),
+    ],
+    { concurrency: "unbounded" },
   )
   const directory = location.directory
-  const pluginDirectories = yield* Effect.promise(() => localPluginDirectories(process.cwd(), global.config))
   const handoff = input.terminalHandoff ? yield* Effect.promise(input.terminalHandoff) : undefined
   const managed = input.server.service
   const service = managed
@@ -319,8 +329,15 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
       )
       renderer.once("destroy", () => shutdown.openUnsafe())
       yield* Effect.tryPromise(async () => {
-        const mode = handoff?.mode ?? (await renderer.waitForThemeMode(1000)) ?? "dark"
+        const mode = handoff?.mode ?? renderer.themeMode ?? "dark"
         if (renderer.isDestroyed) return
+        const draft = handoff?.draft
+        if (draft?.text && !draft.submit) {
+          saveDraft(undefined, {
+            prompt: { text: draft.text, files: [], agents: [], pasted: [] },
+            cursor: draft.cursor,
+          })
+        }
 
         await render(() => {
           return (
@@ -390,7 +407,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                 }}
                               >
                                 <ClipboardProvider value={clipboard}>
-                                  <ArgsProvider {...input.args}>
+                                  <ArgsProvider {...input.args} prompt={draft?.submit ? draft.text : input.args.prompt}>
                                     <ConfigProvider
                                       config={config}
                                       service={input.config}
@@ -441,7 +458,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                                                 packages={input.packages}
                                                                                 directories={pluginDirectories}
                                                                               >
-                                                                                <App />
+                                                                                <App earlyHome={draft !== undefined} />
                                                                               </PluginProvider>
                                                                             </PanelProvider>
                                                                           </UpdateNotificationProvider>
@@ -495,16 +512,17 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
   })
 })
 
-function App() {
+function App(props: { earlyHome?: boolean }) {
   const app = useTuiApp()
   const startup = useTuiStartup()
+  let openingLogoPending = !startup.skipInitialLoading
   const config = useConfig()
   const devtools = createMemo(() => config.data.debug?.devtools ?? app.channel === "local")
   const route = useRoute()
   const dimensions = useTerminalDimensions()
   const renderer = useRenderer()
   const dialog = useDialog()
-  const mlxDownloads = createMLXDownloads()
+  const mlxDownloads = process.platform === "darwin" ? createMLXDownloads() : undefined
   const local = useLocal()
   const sessionTabs = useSessionTabs()
   const panels = usePanel()
@@ -934,19 +952,76 @@ function App() {
         },
       },
       {
+        name: "project.knowledge",
+        title: "Open project knowledge",
+        category: "Project",
+        slash: { name: "knowledge" },
+        run: () => dialog.replace(() => <DialogKnowledge
+          prompt={() => promptRef.current ?? undefined}
+          openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
+        />),
+      },
+      {
+        name: "project.knowledge.save",
+        title: "Save selection as a memory",
+        category: "Project",
+        run: () => {
+          const text = renderer.getSelection()?.getSelectedText().trim()
+          if (!text || route.data.type !== "session") {
+            toast.show({ message: "Select text in a session to save a memory.", variant: "info" })
+            return
+          }
+          const selection = { text, sessionID: route.data.sessionID }
+          dialog.replace(() => <DialogKnowledge
+            prompt={() => promptRef.current ?? undefined}
+            selection={selection}
+            openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
+          />)
+        },
+      },
+      {
+        name: "model.fallbacks",
+        title: "Configure model fallback order",
+        category: "Agent",
+        slash: { name: "fallbacks" },
+        run: async () => {
+          try {
+            const order = readFallbackOrder(await client.api.config.get())
+            dialog.replace(() => <DialogModelFallbacks order={order} />)
+          } catch (error) {
+            toast.error(error)
+          }
+        },
+      },
+      {
+        name: "model.go-failover",
+        title: "Configure OpenCode Go failover",
+        category: "Agent",
+        slash: { name: "go-failover" },
+        run: () => dialog.replace(() => <DialogGoFailover />),
+      },
+      {
         name: "model.help",
         title: "Model help",
         category: "Agent",
         slash: { name: "mhelp" },
         run: () => dialog.replace(() => <DialogModelHelp />),
       },
-      {
-        name: "model.mlx-library",
-        title: "Browse & download MLX models",
-        category: "Agent",
-        slash: { name: "mlx" },
-        run: () => dialog.replace(() => <DialogMLXLibrary downloads={mlxDownloads} />),
-      },
+      mlxDownloads
+        ? {
+            name: "model.mlx-library",
+            title: "Browse & download MLX models",
+            category: "Agent",
+            slash: { name: "mlx" },
+            run: () => dialog.replace(() => <DialogMLXLibrary downloads={mlxDownloads} />),
+          }
+        : {
+            name: "model.ollama",
+            title: "Ollama models",
+            category: "Agent",
+            slash: { name: "ollama" },
+            run: () => dialog.replace(() => <DialogModel integrationID="ollama" />),
+          },
       {
         name: "model.cycle_recent",
         title: "Model cycle",
@@ -998,7 +1073,7 @@ function App() {
         category: "Agent",
         slash: { name: "usage" },
         run: () => {
-          dialog.replace(() => <DialogUsage />)
+          dialog.replace(() => <DialogProviderUsage />)
         },
       },
       {
@@ -1494,14 +1569,20 @@ function App() {
           <SessionTabs orientation="vertical" width={tabsResize.size()} />
         </Show>
         <box flexGrow={1} minWidth={0} flexDirection="column">
-          <Show when={plugins.ready()}>
+          <Show when={plugins.ready() || (props.earlyHome && route.data.type === "home")}>
             <box flexGrow={1} minHeight={0} flexDirection="column">
               <Show when={tabsVisible() && !tabsVertical()}>
                 <SessionTabs />
               </Show>
               <Switch>
                 <Match when={route.data.type === "home"}>
-                  <Home />
+                  <Home
+                    playOpening={() => {
+                      const play = openingLogoPending
+                      openingLogoPending = false
+                      return play
+                    }}
+                  />
                 </Match>
                 <Match when={route.data.type === "session"}>
                   <Show when={route.data.type === "session" ? route.data.sessionID : undefined} keyed>

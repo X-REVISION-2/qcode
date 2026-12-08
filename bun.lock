@@ -311,7 +311,6 @@
       "dependencies": {
         "@kobalte/core": "catalog:",
         "@opencode/data-core": "workspace:*",
-        "@opencode/locale": "workspace:*",
         "@opencode/nav-menus": "workspace:*",
         "@opencode/ui": "workspace:*",
         "@resvg/resvg-wasm": "2.6.2",

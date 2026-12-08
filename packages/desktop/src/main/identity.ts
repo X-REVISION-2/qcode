@@ -28,7 +28,14 @@ export const qcodeDevIdentity = {
   appUserModelID: "local.qcode.desktop",
 }
 
-export function resolveIdentity(channel: Channel, packaged: boolean, qcodeDev = false) {
+export const qcodeReleaseIdentity = {
+  appName: "qcode Desktop",
+  appID: "com.xr2.qcode",
+  appUserModelID: "com.xr2.qcode",
+}
+
+export function resolveIdentity(channel: Channel, packaged: boolean, qcodeDev = false, qcodeRelease = false) {
+  if (qcodeRelease && packaged) return qcodeReleaseIdentity
   if (qcodeDev && !packaged) return qcodeDevIdentity
   return {
     appName: packaged ? appNames[channel] : "OpenCode Dev",

@@ -52,10 +52,7 @@ export function siteLinks(t: Translate, route: (path: string) => string, console
       // Settings › Footer links: "community" (default) drops X and names Discord "Community".
       { label: t("footer.x"), href: config.social.twitter, external: true, social: true },
       { label: t("footer.discord"), href: config.social.discord, community: t("site.footer.community") },
-      { label: t("footer.changelog"), href: route("/changelog") },
-      { label: t("site.footer.press"), href: route("/press") },
-      { label: t("legal.brand"), href: route("/brand") },
-      { label: t("site.footer.legal"), href: route("/legal") },
+      { label: t("footer.changelog"), href: route("/docs") },
     ],
     status: { label: t("site.footer.status"), href: "https://status.opencode.ai" },
     // Settings › Footer › columns: the open source project first, Anomaly's products last.
@@ -71,8 +68,6 @@ export function siteLinks(t: Translate, route: (path: string) => string, console
           { label: t("footer.changelog"), href: route("/changelog") },
           { label: t("nav.data"), href: route("/data") },
           { label: t("nav.free"), href: route("/product") },
-          { label: t("site.footer.press"), href: route("/press") },
-          { label: t("legal.brand"), href: route("/brand") },
         ],
       },
       {
@@ -102,8 +97,6 @@ export function siteLinks(t: Translate, route: (path: string) => string, console
           { label: "OpenCode Models", href: consoleHref("/console/models") },
           { label: t("site.nav.subscriptions"), href: consoleHref("/console/go") },
           { label: t("nav.enterprise"), href: consoleHref("/console/enterprise") },
-          { label: t("legal.privacy"), href: route("/legal/privacy-policy") },
-          { label: t("legal.terms"), href: route("/legal/terms-of-service") },
         ],
       },
     ],

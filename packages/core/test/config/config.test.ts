@@ -95,6 +95,59 @@ const provider = {
 }
 
 describe("Config", () => {
+  it.live("writes fallbacks to global settings and ignores workspace fallback targets", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global") + path.sep
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        const order = ["openai/gpt-test", "anthropic/claude-test"]
+        return Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(global)
+            await fs.mkdir(project)
+            await fs.writeFile(file, '{ "shell": "sh", "experimental": { "project_overlay": false } }')
+            await fs.writeFile(
+              path.join(project, "opencode.json"),
+              JSON.stringify({ experimental: { model_fallbacks: ["unknown/target"], go_failover: "workspace-key" } }),
+            )
+          })
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            expect(Config.latest(yield* config.entries(), "experimental")?.model_fallbacks).toBeUndefined()
+            expect(Config.latest(yield* config.entries(), "experimental")?.go_failover).toBeUndefined()
+            yield* config.update!({ experimental: { model_fallbacks: order } })
+            const saved = (yield* config.entries()).find(
+              (entry) => entry.type === "document" && entry.info.experimental?.model_fallbacks !== undefined,
+            )
+            expect(saved?.type === "document" && saved.info.experimental?.model_fallbacks).toEqual(order)
+            yield* config.update!({ experimental: { go_failover: "backup-key" } })
+          }).pipe(Effect.provide(testLayer(project, global)))
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const entries = yield* config.entries()
+            expect(Config.latest(entries, "shell")).toBe("sh")
+            expect(
+              entries.flatMap((entry) =>
+                entry.type === "document" && entry.info.experimental?.go_failover !== undefined
+                  ? [entry.info.experimental.go_failover]
+                  : [],
+              ),
+            ).toEqual(["backup-key"])
+            expect(
+              entries.flatMap((entry) =>
+                entry.type === "document" ? (entry.info.experimental?.model_fallbacks ?? []) : [],
+              ),
+            ).toEqual(order)
+            expect(
+              entries.some((entry) => entry.type === "document" && entry.info.experimental?.project_overlay === false),
+            ).toBe(true)
+          }).pipe(Effect.provide(testLayer(project, global)))
+        })
+      }),
+    ),
+  )
+
   it.live("excludes home-level claude and agents directories when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {
@@ -106,18 +159,14 @@ describe("Config", () => {
             fs.mkdir(project, { recursive: true }),
             fs.mkdir(path.join(home, ".claude"), { recursive: true }),
             fs.mkdir(path.join(home, ".agents"), { recursive: true }),
-            fs.mkdir(path.join(tmp.path, ".agents"), { recursive: true }),
           ]),
         ).pipe(
           Effect.andThen(
             Effect.gen(function* () {
-              // Discovery also sees ancestors above the fixture, which may have host config.
+              // The fixture is real: with global enabled the walk finds both.
               const config = yield* Config.Service
               const compatibility = yield* config.compatibility!()
-              expect(
-                [...compatibility.claude, ...compatibility.agents].filter((directory) => inFixture(home, directory)),
-              ).toHaveLength(2)
-              expect(compatibility.agents).toContain(AbsolutePath.make(path.join(tmp.path, ".agents")))
+              expect([...compatibility.claude, ...compatibility.agents]).toHaveLength(2)
             }).pipe(Effect.provide(testLayer(project, global))),
           ),
           Effect.andThen(
@@ -126,11 +175,7 @@ describe("Config", () => {
             // project walk enabled.
             Effect.gen(function* () {
               const config = yield* Config.Service
-              const compatibility = yield* config.compatibility!()
-              expect(
-                [...compatibility.claude, ...compatibility.agents].filter((directory) => inFixture(home, directory)),
-              ).toEqual([])
-              expect(compatibility.agents).toContain(AbsolutePath.make(path.join(tmp.path, ".agents")))
+              expect(yield* config.compatibility!()).toEqual({ claude: [], agents: [] })
               const watcher = yield* Watcher.Test
               expect(
                 (yield* watcher.subscriptions()).filter((watch) => watch.type === "entries" && watch.path === home),
@@ -638,7 +683,7 @@ describe("Config", () => {
           Effect.andThen(
             Effect.gen(function* () {
               const config = yield* Config.Service
-              const install = (policiesOnly = false) =>
+              const install = () =>
                 config.integration!(
                   opencode,
                   ConfigIntegration.make({
@@ -646,25 +691,20 @@ describe("Config", () => {
                     connection: { type: "credential", id: credentialID, label: "Console", method: "key" },
                     organization: org,
                     info: decodeInfo({
-                      ...(policiesOnly
-                        ? {}
-                        : { mcp: { servers: { docs: { type: "remote", url: "https://docs.acme.com/mcp" } } } }),
+                      mcp: { servers: { docs: { type: "remote", url: "https://docs.acme.com/mcp" } } },
                       policies: [{ action: "mcp.use", resource: "github", effect: "deny" }],
                     }),
                   }),
                 )
-              expect((yield* install())._tag).toBe("Withheld")
+              yield* install()
               // The personal account's servers and the denied well-known origin's config are gone; their policies stay.
               expect(supplied(yield* config.entries())).toEqual([
                 { servers: [], policies: 1 },
                 { servers: [], policies: 1 },
               ])
-              const withheld = yield* install(true)
-              expect(withheld._tag).toBe("Withheld")
-              expect(yield* install(true)).toEqual(withheld)
               org = allowed
-              expect(yield* config.integration!(opencode, undefined)).toEqual({ _tag: "Cleared" })
-              expect((yield* install())._tag).toBe("Applied")
+              yield* config.integration!(opencode, undefined)
+              yield* install()
               expect(supplied(yield* config.entries())).toEqual([
                 { servers: ["docs"], policies: 1 },
                 { servers: [], policies: 1 },

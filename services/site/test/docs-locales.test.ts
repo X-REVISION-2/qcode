@@ -38,7 +38,7 @@ describe("latest docs languages", () => {
 
   test("alternates list English and the languages with a translation, in the site's order", () => {
     const translated = new Map([["instructions", ["zh", "ja"] as const]])
-    expect(docsAlternates("instructions", translated)).toEqual(["en", "zh", "ja"])
+    expect(docsAlternates("instructions", translated)).toEqual(["en"])
     expect(docsAlternates("config", translated)).toEqual(["en"])
   })
 
@@ -64,10 +64,9 @@ describe("docs sitemap", () => {
   test("lists each page in every language that has a translation, with the shared alternates", () => {
     expect(at("/docs/instructions/")?.links).toEqual([
       { hreflang: "en", href: "https://opencode.ai/docs/instructions/" },
-      { hreflang: "zh-Hans", href: "https://opencode.ai/zh/docs/instructions/" },
       { hreflang: "x-default", href: "https://opencode.ai/docs/instructions/" },
     ])
-    expect(at("/zh/docs/instructions/")?.links).toEqual(at("/docs/instructions/")?.links)
+    expect(at("/zh/docs/instructions/")).toBeUndefined()
   })
 
   test("leaves fallback pages and untranslated languages out", () => {

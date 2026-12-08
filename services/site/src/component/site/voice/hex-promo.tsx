@@ -15,7 +15,7 @@ export default function HexPromo() {
   const i18n = useI18n()
   const [Panel, setPanel] = createSignal<typeof HexPanel>()
   let toggle = () => {}
-  const orb = hexOrb(i18n.t("site.hexPromo.label"), () =>
+  const orb = hexOrb("Hex, voice dictation", () =>
     import("./hex-panel").then((module) => {
       setPanel(() => module.default)
       return () => toggle()

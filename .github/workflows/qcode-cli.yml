@@ -1,0 +1,109 @@
+name: qcode release packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/qcode-cli.yml"
+      - "packaging/qcode/**"
+      - "packages/cli/script/build.ts"
+      - "script/native-arch.ts"
+      - "packages/desktop/**"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: darwin-arm64 }
+          - { runner: macos-15-intel, target: darwin-x64 }
+          - { runner: ubuntu-24.04, target: linux-x64 }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
+          - { runner: windows-2025, target: win32-x64 }
+          - { runner: windows-11-arm, target: win32-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      QCODE_TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-bun
+      - name: Test Ollama discovery
+        if: runner.os != 'macOS'
+        working-directory: packages/core
+        run: bun test test/plugin/provider-ollama.test.ts
+      - name: Build and pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(node -p 'process.platform + "-" + process.arch')" = "$QCODE_TARGET"
+          node packaging/qcode/build.mjs
+          mkdir -p dist/qcode-tarballs
+          npm pack "./packaging/qcode/dist/$QCODE_TARGET" --pack-destination dist/qcode-tarballs
+          npm pack ./packaging/qcode --pack-destination dist/qcode-tarballs
+      - name: Smoke test the installed CLI
+        run: |
+          npm install --offline --prefix dist/qcode-smoke dist/qcode-tarballs/*.tgz
+          version=$(node -p 'require("./packaging/qcode/package.json").version')
+          output=$(npm exec --offline --prefix dist/qcode-smoke -- qcode --version)
+          test "${output%$'\r'}" = "qcode v$version"
+          npm exec --offline --prefix dist/qcode-smoke -- qcode --help
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qcode-${{ matrix.target }}
+          path: dist/qcode-tarballs/*.tgz
+          if-no-files-found: error
+      - name: Build the desktop installer
+        run: node packaging/qcode/desktop.mjs "$QCODE_TARGET"
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Verify the macOS app and bundled backend
+        if: runner.os == 'macOS'
+        run: |
+          bundle=$(find dist/qcode-desktop -maxdepth 2 -name 'qcode Desktop.app' -print -quit)
+          test "$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$bundle/Contents/Info.plist")" = '15.0'
+          version=$(node -p 'require("./packaging/qcode/package.json").version')
+          test "$("$bundle/Contents/Resources/opencode-cli" --version)" = "qcode v$version"
+          codesign --verify --deep --strict "$bundle"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qcode-desktop-${{ matrix.target }}
+          path: |
+            dist/qcode-desktop/qcode-desktop-*.dmg
+            dist/qcode-desktop/qcode-desktop-*.exe
+            dist/qcode-desktop/qcode-desktop-*.AppImage
+            dist/qcode-desktop/qcode-desktop-*.deb
+          if-no-files-found: error
+
+  macos-cli-compatibility:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, target: darwin-arm64 }
+          - { runner: macos-26-intel, target: darwin-x64 }
+          - { runner: xcode-27, target: darwin-arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qcode-${{ matrix.target }}
+          path: packages
+      - name: Test the macOS 15 build on newer macOS
+        run: |
+          sw_vers
+          npm install --offline --prefix smoke packages/*.tgz
+          version=$(node -p 'require("./smoke/node_modules/@xr2/qcode/package.json").version')
+          test "$(npm exec --offline --prefix smoke -- qcode --version)" = "qcode v$version"
+          npm exec --offline --prefix smoke -- qcode --help

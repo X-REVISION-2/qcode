@@ -34,6 +34,7 @@ export type Outcome = Data.TaggedEnum<{
     readonly decision: SessionRunnerRetry.Decision
     readonly freshAssistant?: boolean
   }
+  Fallback: {}
   RecoverFull: {}
   Compacted: {}
   OutputLimit: { readonly needsContinuation: boolean }
@@ -58,6 +59,7 @@ interface Input {
     error: SessionError.Error,
     retry: boolean,
   ) => Effect.Effect<{ readonly retry: false } | SessionRunnerRetry.Decision>
+  readonly fallback?: (error: SessionError.Error, beforeOutput: boolean) => Effect.Effect<boolean>
   readonly recoverContinuation: boolean
   /** A tool whose successful call ends this turn without another model step. */
   readonly endsTurnTool?: string
@@ -247,8 +249,20 @@ export const make = Effect.gen(function* () {
           !recorded.outputStarted
         )
           return Outcome.RecoverFull()
+        const fallback =
+          llmError &&
+          input.fallback &&
+          !streamInterrupted &&
+          !tools.interrupted &&
+          !tools.failure &&
+          tools.declines.length === 0 &&
+          !endsTurn
+            ? yield* restore(input.fallback(llmError, !recorded.outputStarted && !publisher.hasStarted()))
+            : false
+        if (fallback && !recorded.outputStarted && !publisher.hasStarted()) return Outcome.Fallback()
+
         const retry =
-          llmFailure && llmError && !isContextOverflowFailure(llmFailure)
+          !fallback && llmFailure && llmError && !isContextOverflowFailure(llmFailure)
             ? yield* restore(
                 input.retry(
                   llmFailure,
@@ -319,6 +333,8 @@ export const make = Effect.gen(function* () {
               files,
             })
         }
+
+        if (fallback) return Outcome.Fallback()
 
         if (llmError && retry?.retry && tools.declines.length === 0 && !tools.interrupted)
           return Outcome.Retry({ error: llmError, decision: retry, freshAssistant: true })

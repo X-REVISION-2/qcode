@@ -165,7 +165,7 @@ export default function Press() {
           <Switch>
             <Match when={style() === "link"}>
               <button type="button" data-slot="copy-link" onClick={run}>
-                <span aria-hidden="true">{done() ? i18n.t("site.action.copied") : i18n.t("site.action.copy")}</span>
+                <span aria-hidden="true">{done() ? "Copied" : "Copy"}</span>
                 <span data-slot="sr-only">{name()}</span>
               </button>
             </Match>
@@ -173,7 +173,7 @@ export default function Press() {
               <button
                 type="button"
                 data-slot="copy-icon"
-                data-tip={i18n.t("press.ui.copyText")}
+                data-tip={"Copy text"}
                 data-tip-align="center"
                 onClick={run}
               >
@@ -185,14 +185,14 @@ export default function Press() {
             </Match>
             <Match when={style() === "click"}>
               <span data-slot="copy-hint" aria-hidden="true">
-                {done() ? i18n.t("site.action.copied") : i18n.t("press.ui.clickToCopy")}
+                {done() ? "Copied" : "Click the text to copy"}
               </span>
             </Match>
             <Match when={style() === "button"}>
               <button type="button" data-component="site-button" data-variant="neutral" onClick={run}>
                 <span data-slot="copy-labels" aria-hidden="true">
-                  <span data-active={done() ? undefined : ""}>{i18n.t("press.ui.copyText")}</span>
-                  <span data-active={done() ? "" : undefined}>{i18n.t("site.action.copied")}</span>
+                  <span data-active={done() ? undefined : ""}>{"Copy text"}</span>
+                  <span data-active={done() ? "" : undefined}>{"Copied"}</span>
                 </span>
                 <span data-slot="sr-only">{name()}</span>
                 <CopyIcon />
@@ -207,7 +207,7 @@ export default function Press() {
           </button>
         </Show>
         <span data-slot="sr-only" aria-live="polite">
-          {done() ? i18n.t("site.action.copied") : ""}
+          {done() ? "Copied" : ""}
         </span>
       </div>
     )
@@ -236,7 +236,7 @@ export default function Press() {
       <Meta name="description" content={content().description} />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: language.route("/") },
+          { name: "Home", path: language.route("/") },
           { name: content().hero.title, path: language.route("/press") },
         ])}
       />
@@ -276,8 +276,8 @@ export default function Press() {
                       product={product.name}
                       label={
                         siteSettings.pressBoilerplate === "long + short"
-                          ? i18n.t("press.ui.longVersion")
-                          : i18n.t("press.ui.boilerplate")
+                          ? "Long version"
+                          : "Boilerplate"
                       }
                       value={product.long}
                     />
@@ -286,7 +286,7 @@ export default function Press() {
                         id={`${product.name}-short`}
                         level={4}
                         product={product.name}
-                        label={i18n.t("press.ui.shortVersion")}
+                        label={"Short version"}
                         value={product.short}
                       />
                     </Show>
@@ -472,7 +472,7 @@ export default function Press() {
                     href={project.href}
                     target={external ? "_blank" : undefined}
                     rel={external ? "noopener" : undefined}
-                    aria-label={external ? i18n.t("site.newTab", { label: project.name }) : project.name}
+                    aria-label={external ? `${String((project.name) ?? "{{label}}")} (opens in a new tab)` : project.name}
                     aria-describedby={`project-${slug(project.name)}`}
                   >
                     <span data-slot="title">
@@ -501,7 +501,7 @@ export default function Press() {
         <div data-slot="links">
           <a href={content().anomalyLogo.all.href} download="anomaly-logo.zip" data-component="site-button">
             <Marked
-              text={i18n.t("press.ui.anomalyAll", { label: content().anomalyLogo.all.text })}
+              text={`${String((content().anomalyLogo.all.text) ?? "{{label}}")}[ Anomaly logo files](sr)`}
               slots={{ sr: "sr-only" }}
             />
             <span data-slot="size">{content().anomalyLogo.all.size}</span>
@@ -538,7 +538,7 @@ export default function Press() {
                         data-variant="neutral"
                       >
                         <Marked
-                          text={i18n.t("press.ui.fileOf", { format: "PNG", title: detail })}
+                          text={`${"PNG"}[ of ${String((detail) ?? "{{title}}")}](sr)`}
                           slots={{ sr: "sr-only" }}
                         />
                         <DownloadIcon />
@@ -550,7 +550,7 @@ export default function Press() {
                         data-variant="neutral"
                       >
                         <Marked
-                          text={i18n.t("press.ui.fileOf", { format: "SVG", title: detail })}
+                          text={`${"SVG"}[ of ${String((detail) ?? "{{title}}")}](sr)`}
                           slots={{ sr: "sr-only" }}
                         />
                         <DownloadIcon />
@@ -560,9 +560,9 @@ export default function Press() {
                         data-component="site-button"
                         data-variant="neutral"
                         data-slot="copy-square"
-                        data-tip={i18n.t("brand.ui.copySvg")}
+                        data-tip={"Copy SVG"}
                         data-tip-align="center"
-                        aria-label={i18n.t("press.ui.copySvgOf", { detail })}
+                        aria-label={`Copy the SVG of ${String((detail) ?? "{{detail}}")}`}
                         onClick={() => copySvg(asset.file, asset.svg)}
                       >
                         <Show when={copied() === `svg:${asset.file}`} fallback={<CopyIcon />}>
@@ -579,7 +579,7 @@ export default function Press() {
         {/* Each list's live region follows it: the press island announces in the list's next sibling. */}
         <span data-slot="sr-only" aria-live="polite">
           {copied()?.startsWith("svg:") && !copied()?.startsWith("svg:anomaly-avatar")
-            ? i18n.t("site.action.copied")
+            ? "Copied"
             : ""}
         </span>
         <p data-slot="text">{content().anomalyLogo.avatars.body}</p>
@@ -625,7 +625,7 @@ export default function Press() {
                         data-variant="neutral"
                       >
                         <Marked
-                          text={i18n.t("press.ui.fileOf", { format: "SVG", title: detail })}
+                          text={`${"SVG"}[ of ${String((detail) ?? "{{title}}")}](sr)`}
                           slots={{ sr: "sr-only" }}
                         />
                         <DownloadIcon />
@@ -635,9 +635,9 @@ export default function Press() {
                         data-component="site-button"
                         data-variant="neutral"
                         data-slot="copy-square"
-                        data-tip={i18n.t("brand.ui.copySvg")}
+                        data-tip={"Copy SVG"}
                         data-tip-align="center"
-                        aria-label={i18n.t("press.ui.copySvgOf", { detail })}
+                        aria-label={`Copy the SVG of ${String((detail) ?? "{{detail}}")}`}
                         onClick={() => copySvg(item.file, item.svg)}
                       >
                         <Show when={copied() === `svg:${item.file}`} fallback={<CopyIcon />}>
@@ -652,7 +652,7 @@ export default function Press() {
           </For>
         </ul>
         <span data-slot="sr-only" aria-live="polite">
-          {copied()?.startsWith("svg:anomaly-avatar") ? i18n.t("site.action.copied") : ""}
+          {copied()?.startsWith("svg:anomaly-avatar") ? "Copied" : ""}
         </span>
       </Section>
 

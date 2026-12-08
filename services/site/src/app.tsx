@@ -3,7 +3,6 @@ import { Router, useCurrentMatches, useLocation } from "@solidjs/router"
 import { FileRoutes } from "@solidjs/start/router"
 import { type JSX, Show, Suspense } from "solid-js"
 import { isServer } from "solid-js/web"
-import { Favicon } from "@opencode/ui/favicon"
 import { Font } from "@opencode/ui/font"
 import "./style/ibm-plex-mono.dev.css"
 import "./style/fonts.css"
@@ -52,7 +51,7 @@ function AppMeta() {
       <LiveMeta name="viewport" content={viewportContent()} />
       {/* Defaults, skipped on pages that set their own: the server renders both tags, which would compete. */}
       <Show when={!ownDescription(strip(location.pathname))}>
-        <Meta name="description" content={i18n.t("app.meta.description")} />
+        <Meta name="description" content={"OpenCode - The open source coding agent."} />
       </Show>
       {/* The 404 page sets its own card (component/site/arcade3d/not-found-page.tsx), whatever the URL. */}
       <Show when={!ownShareImage(strip(location.pathname)) && !notFound()}>
@@ -61,7 +60,7 @@ function AppMeta() {
       </Show>
       {/* The Markdown map of the site, for agents (https://llmstxt.org). */}
       <Link rel="describedby" type="text/plain" href={`${config.baseUrl}/llms.txt`} />
-      <Favicon />
+      <Link rel="icon" type="image/svg+xml" href="/qcode-icon.svg" />
       <Font />
     </>
   )

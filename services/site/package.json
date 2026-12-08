@@ -13,6 +13,8 @@
   "scripts": {
     "dev": "bun run generate && bun ./script/build-stamp.ts --dev && bun ./script/og.ts && vite dev --host 0.0.0.0",
     "build": "bun script/build.ts",
+    "build:node": "SITE_NODE_BUILD=1 bun script/build.ts",
+    "build:static": "SITE_NODE_BUILD=1 bun script/build.ts && bun script/export-static.ts",
     "deploy:dev": "bun script/build.ts --mode dev && cf deploy --prebuilt --mode dev",
     "deploy:production": "bun script/build.ts --mode production && cf deploy --prebuilt --mode production",
     "generate": "cp ../../packages/protocol/openapi.json public/openapi.json && bun ../../packages/schema/script/config-schema.ts public/config.json && cp ../../packages/protocol/openapi.json public/docs/openapi.json && bun --cwd ../../packages/cli script/schema.ts ../../services/site/public/v2/cli.json",

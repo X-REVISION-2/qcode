@@ -200,7 +200,7 @@ function DesktopList(props: { os: OS; build?: DownloadPlatform; state: ReturnTyp
               {/* Only the one build the browser could pin down (detectDesktopBuild), never two; on a
                   static page, src/client/islands/download-list.ts marks it. */}
               <Show when={build.id === props.build}>
-                <span data-slot="detail">{i18n.t("site.download.thisComputer")}</span>
+                <span data-slot="detail">{"This computer"}</span>
               </Show>
             </span>
             <a href={build.href} data-component="site-button">
@@ -242,7 +242,7 @@ function MobileList() {
                   aria-label={
                     store.beta
                       ? i18n.t("site.newTab", {
-                          label: i18n.t("site.action.forOsBeta", { os: store.device }),
+                          label: `Download for ${String((store.device) ?? "{{os}}")}, Apple TestFlight beta`,
                         })
                       : undefined
                   }
@@ -258,9 +258,9 @@ function MobileList() {
                 type="button"
                 data-component="site-button"
                 aria-disabled="true"
-                aria-label={i18n.t("site.action.comingSoonFor", { os: store.device })}
+                aria-label={`${String((store.device) ?? "{{os}}")}, coming soon`}
               >
-                {i18n.t("site.action.comingSoon")}
+                {"Coming soon"}
               </button>
             </Show>
           </li>
@@ -381,7 +381,7 @@ export function ExtensionDownload(props: {
   onMount(() => alignActions(root))
   return (
     <section data-component="block" data-slot="product-download" data-section="download">
-      <SectionHeading id="download" title={i18n.t("download.action.install")} label />
+      <SectionHeading id="download" title={"Install"} label />
       <div data-slot="body" ref={root}>
         <p data-slot="lead">
           <For each={props.lead.split(/(\[[^\]]+\])/)}>

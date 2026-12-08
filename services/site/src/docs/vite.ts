@@ -44,6 +44,16 @@ export function docs(): Plugin {
   return {
     name: "opencode-docs",
     enforce: "pre",
+    configureServer(server) {
+      const refresh = (file: string) => {
+        if (!file.endsWith(".mdx") || !setOf(file)) return
+        pageSlugsCache.clear()
+        englishHeadings.clear()
+        void server.restart()
+      }
+      server.watcher.on("add", refresh)
+      server.watcher.on("unlink", refresh)
+    },
     resolveId(id, importer) {
       if (id === pages) return `\0${pages}`
       if (id.endsWith("/config.mjs") && importer && setOf(importer)?.id === "v1") return v1Config

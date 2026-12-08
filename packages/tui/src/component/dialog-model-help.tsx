@@ -7,11 +7,17 @@ import { useTheme } from "../context/theme"
 import { DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
 
 const modelTypes = [
-  {
-    title: "Local MLX",
-    detail:
-      "Start a model in Exo and select it in /models. For other MLX runtimes, use /mlx to download weights, then configure your runtime as a provider.",
-  },
+  process.platform === "darwin"
+    ? {
+        title: "Local MLX",
+        detail:
+          "Start a model in Exo and select it in /models. For other MLX runtimes, use /mlx to download weights, then configure your runtime as a provider.",
+      }
+    : {
+        title: "Local Ollama",
+        detail:
+          "Install Ollama separately, start it, and pull a model with ollama pull <model>. qcode discovers models at 127.0.0.1:11434. Choose a tool-capable model in /ollama.",
+      },
   {
     title: "Connected cloud providers",
     detail:

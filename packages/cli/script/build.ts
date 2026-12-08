@@ -29,7 +29,8 @@ await rm(outdir, { recursive: true, force: true })
 
 const singleFlag = process.argv.includes("--single")
 const baselineFlag = process.argv.includes("--baseline")
-const requestedTarget = process.env.OPENCODE_TARGET
+const requestedTargets = process.env.OPENCODE_TARGET?.split(",")
+const qcodeBuild = process.env.QCODE_CLI_NAME === "qcode"
 const skipInstall = process.argv.includes("--skip-install")
 const skipWebUi = process.argv.includes("--skip-web-ui")
 const solidPlugin = createSolidTransformPlugin()
@@ -58,8 +59,12 @@ const allTargets: {
 ]
 
 const targets =
-  requestedTarget !== undefined
-    ? allTargets.filter((item) => targetName(item) === `${binary}-${requestedTarget}`)
+  requestedTargets !== undefined
+    ? requestedTargets.map((target) => {
+        const item = allTargets.find((item) => targetName(item) === `${binary}-${target}`)
+        if (!item) throw new Error(`Unknown build target: ${target}`)
+        return item
+      })
     : singleFlag
       ? allTargets.filter((item) => {
           if (item.os !== process.platform || item.arch !== process.arch) return false
@@ -67,7 +72,7 @@ const targets =
           return item.abi === undefined
         })
       : allTargets
-if (!targets.length) throw new Error(`Unknown build target: ${requestedTarget}`)
+if (!targets.length) throw new Error(`No build targets for ${process.platform}/${process.arch}`)
 
 // Bun 1.4.4 skips native packages for the other libc by default, but the musl targets need them.
 if (!skipInstall)
@@ -185,7 +190,11 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
   const executablePath = await compileExecutable(item)
   console.log(`building ${name}`)
   const result = await Bun.build({
-    entrypoints: [process.env.QCODE_CLI_NAME === "qcode" ? "./src/qcode-entry.ts" : "./src/index.ts", "./src/photon-worker.ts", "./src/claude-folder-worker.ts"],
+    entrypoints: [
+      qcodeBuild ? "./src/qcode-entry.ts" : "./src/index.ts",
+      "./src/photon-worker.ts",
+      "./src/claude-folder-worker.ts",
+    ],
     tsconfig: "./tsconfig.json",
     plugins: [
       appAssetsPlugin,
@@ -202,7 +211,7 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     format: "esm",
     minify: true,
     bytecode: true,
-    sourcemap: Script.channel === "dev" || Script.channel === "local" ? "inline" : "none",
+    sourcemap: !qcodeBuild && (Script.channel === "dev" || Script.channel === "local") ? "inline" : "none",
     splitting: true,
     compile: {
       autoloadBunfig: false,
@@ -239,7 +248,8 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     process.exit(1)
   }
   verifySimulationGraph(simulationInputs)
-  await NativeArch.verify(path.join(outdir, name, "bin", item.os === "win32" ? `${binary}.exe` : binary), item.arch)
+  const file = path.join(outdir, name, "bin", item.os === "win32" ? `${binary}.exe` : binary)
+  await NativeArch.verify(file, item.arch, qcodeBuild && item.os === "darwin" ? 15 : undefined)
 
   await Bun.write(
     path.join(outdir, name, "package.json"),
