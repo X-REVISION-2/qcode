@@ -457,13 +457,13 @@ html:has([data-site][data-theme="dark"]) {
     svg {
       display: block;
       flex-shrink: 0;
-      width: calc(var(--logo-height) * 234 / 42);
+      width: calc(var(--logo-height) * 443 / 129);
       height: var(--logo-height);
     }
 
     /* The icon is 4:5 and spans the ink of the nav's "[01]" brackets, edge to edge. */
     [data-slot="icon"] {
-      width: calc(var(--logo-height) * 4 / 5);
+      width: calc(var(--logo-height) * 73.8462 / 128.571);
       margin-inline-start: var(--bracket-bearing);
     }
   }
@@ -1239,7 +1239,7 @@ html:has([data-site][data-theme="dark"]) {
       padding-inline: var(--gutter) var(--edge);
 
       [data-component="wordmark"] {
-        margin-bottom: calc(var(--switcher-bottom) - 100cqw * 6 / 234);
+        margin-bottom: calc(var(--switcher-bottom) - 100cqw * 6 / 144);
       }
     }
 
@@ -2113,28 +2113,6 @@ html:has([data-site][data-theme="dark"]) {
        transform wins over this while it is held. */
     [data-slot="letter"] {
       transform: translate(calc((var(--slot, 0) - var(--home, 0)) * 30px), var(--lift, 0px));
-    }
-
-    /* Phones: two lines, "open" over "code", each as wide as the one line was. The SVG takes the
-       stacked shape (4 letters, 114 units, by two 42-unit lines 42 apart, so descenders end level
-       with the next line's ascenders) and the stage scales the
-       drawing up to fill it; slots fill the top line first. Pure CSS, so the server's markup is
-       already stacked. */
-    @media (max-width: 40rem) {
-      svg {
-        aspect-ratio: 114 / 84;
-      }
-
-      [data-slot="stage"] {
-        transform: scale(calc(234 / 114));
-      }
-
-      [data-slot="letter"] {
-        transform: translate(
-          calc((mod(var(--slot, 0), 4) - var(--home, 0)) * 30px),
-          calc(round(down, var(--slot, 0) / 4, 1) * 42px + var(--lift, 0px))
-        );
-      }
     }
 
     path,
@@ -3357,7 +3335,7 @@ html:has([data-site][data-theme="dark"]) {
       align-self: last baseline;
 
       [data-component="wordmark"] {
-        margin-bottom: calc(-100cqw * 6 / 234);
+        margin-bottom: calc(-100cqw * 6 / 144);
       }
     }
 
@@ -4392,6 +4370,74 @@ html [data-site][data-nav-numbers="1"][data-status-bars="6"] {
       inset-inline-start: calc(var(--page-offset) + var(--edge) + var(--lockup-logo) + 12px - 6px);
       /* Over the fixed docs header band and logo strip. */
       z-index: 5;
+    }
+  }
+}
+
+/* Keep the footer links near the left edge and center the wordmark. */
+[data-site] [data-component="site-footer"][data-layout="list"] {
+  margin-inline: calc(-1 * var(--page-offset)) calc(-1 * var(--page-offset-end));
+
+  [data-slot="secondary"] {
+    padding-inline-start: calc(1rem + env(safe-area-inset-left, 0px));
+  }
+
+  [data-component="secondary-nav"] {
+    padding-inline-start: calc(1rem + env(safe-area-inset-left, 0px));
+  }
+
+  [data-slot="footer-controls"],
+  [data-slot="copyright"] {
+    margin-inline-start: calc(1rem + env(safe-area-inset-left, 0px));
+  }
+}
+
+@media (max-width: 60rem) {
+  [data-site] [data-component="site-footer"][data-layout="list"] [data-component="secondary-nav"] {
+    padding-inline-start: 0;
+  }
+}
+
+[data-site] [data-component="site-footer"] [data-component="wordmark"] {
+  width: min(100%, 60rem);
+  margin-inline: auto;
+}
+
+@media (min-width: 60.0625rem) {
+  [data-site] [data-component="site-footer"][data-layout="list"] {
+    grid-template-columns: minmax(0, 1fr);
+
+    [data-component="secondary-nav"] {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+      padding-inline-start: calc(1rem + env(safe-area-inset-left, 0px));
+    }
+
+    [data-slot="footer-controls"] {
+      grid-row: 2;
+      justify-self: start;
+    }
+
+    [data-slot="copyright"] {
+      grid-row: 3;
+      justify-self: start;
+    }
+
+    [data-slot="main"],
+    &:has([data-slot="footer-controls"]) [data-slot="main"] {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: end;
+      width: 100%;
+      padding-inline: var(--edge);
+      pointer-events: none;
+
+      [data-component="wordmark"] {
+        width: min(60rem, calc(100% - 20rem));
+        margin-bottom: 0;
+        pointer-events: auto;
+      }
     }
   }
 }

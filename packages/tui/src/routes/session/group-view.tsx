@@ -1,14 +1,22 @@
+import { thinkingVerb } from "./thinking-verb"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { RGBA, type Renderable } from "@opentui/core"
 import { useRenderer, type JSX } from "@opentui/solid"
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client"
+import { useConfig } from "../../config"
 import { useTheme } from "../../context/theme"
 import { reasoningSummary } from "../../context/thinking"
 import { SplitBorder } from "../../ui/border"
 import { Locale } from "../../util/locale"
 import { EntryAnchor, GroupAnchor, visitEntries } from "./anchor-view"
 import { groupID } from "./anchors"
-import { instructionPaths, type PartRef, type SessionEntry, type SessionGroup, type SessionNode } from "./grouping/session"
+import {
+  instructionPaths,
+  type PartRef,
+  type SessionEntry,
+  type SessionGroup,
+  type SessionNode,
+} from "./grouping/session"
 import { summarizeActivity } from "./activity-summary"
 import { InlineToolRow, ReasoningBody, reasoningContent, toolDisplay } from "./message-parts"
 import { use } from "./render-context"
@@ -61,6 +69,7 @@ function Group(props: GroupProps) {
 
 function GroupContent(props: GroupProps) {
   const ctx = use()
+  const config = useConfig()
   const theme = useTheme()
   const disclosure = useDisclosure(props)
   const id = disclosure.id
@@ -106,6 +115,10 @@ function GroupContent(props: GroupProps) {
       return total + (start === undefined || end === undefined ? 0 : Math.max(0, end - start))
     }, 0),
   )
+  const thinkingLabel = () => {
+    const verb = thinkingVerb(thoughts()[0]?.message.id, config.data.fun?.claude_verbs)
+    return latest() ? `${verb}: ${latest()}` : verb
+  }
   const grouped = () => (props.node.kind === "reasoning" ? ctx.thinkingMode() === "hide" : ctx.groupExploration())
   const completed = () =>
     props.node.kind === "reasoning"
@@ -175,13 +188,13 @@ function GroupContent(props: GroupProps) {
                       )
               }
               complete={props.completed}
-              pending={latest() ? `Thinking: ${latest()}` : "Thinking"}
+              pending={thinkingLabel()}
               spinner={!props.completed}
               onMouseOver={() => setHover(true)}
               onMouseOut={() => setHover(false)}
               onMouseUp={toggle}
             >
-              {props.completed ? "Thought" : latest() ? `Thinking: ${latest()}` : "Thinking"}
+              {props.completed ? "Thought" : thinkingLabel()}
               <Show when={props.completed && !expanded() && latest()}>: {latest()}</Show>
               <Show when={props.completed && thoughts().length > 1}> · {thoughts().length} steps</Show>
               <Show when={props.completed && duration()}> · {Locale.duration(duration())}</Show>
@@ -200,10 +213,13 @@ function GroupContent(props: GroupProps) {
 /** Low verbosity: one summary for a run of tools, thoughts and instruction loads. */
 function ActivityGroup(props: GroupProps) {
   const theme = useTheme()
+  const config = useConfig()
   const disclosure = useDisclosure(props)
   const [hover, setHover] = createSignal(false)
   const entries = createMemo(() => descendants(props.node))
-  const summary = createMemo(() => summarizeActivity(props.node, props.message, props.pending, props.completed))
+  const summary = createMemo(() =>
+    summarizeActivity(props.node, props.message, props.pending, props.completed, config.data.fun?.claude_verbs),
+  )
   return (
     <GroupAnchor groupID={disclosure.id()} active={summary().label !== ""}>
       <Show when={summary().label}>

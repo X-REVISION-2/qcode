@@ -507,9 +507,11 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
         Spec.make("import", {
-          description: "Import session data from a JSON file or URL",
+          description: "Import a qcode, Claude, Codex, or Markdown transcript",
           params: {
-            file: Argument.String("file").pipe(Argument.withDescription("JSON file or URL to import")),
+            file: Argument.String("file").pipe(
+              Argument.withDescription("JSON, JSONL, or Markdown file or URL to import"),
+            ),
             directory: Flag.String("directory").pipe(
               Flag.withDescription("Directory in which to import the session"),
               Flag.optional,

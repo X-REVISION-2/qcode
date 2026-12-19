@@ -1,4 +1,12 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import {
+  webSource,
+  webSearchResults,
+  webSourceIdentity,
+  type SourceResult,
+  type SessionMessageAssistant,
+  type SessionMessageAssistantTool,
+  type SessionMessageInfo,
+} from "@opencode/client/promise"
 import { Option, Schema } from "effect"
 import { currentToolError, currentToolInput, currentToolOutput } from "../message/current-tool-state"
 
@@ -6,14 +14,7 @@ const decodeQuery = Schema.decodeUnknownOption(Schema.Struct({ query: Schema.Str
 
 const decodeURL = Schema.decodeUnknownOption(Schema.Struct({ url: Schema.String }))
 
-export type SourceResult = {
-  url: string
-  title?: string
-  /** The hostname without `www.`, as shown and as the letter tile's seed. */
-  site: string
-  /** The full hostname, where its favicon lives. */
-  host: string
-}
+export type { SourceResult } from "@opencode/client/promise"
 
 type StepStatus = "running" | "completed" | "error"
 
@@ -35,7 +36,7 @@ export function turnSources(messages: readonly SessionMessageAssistant[]): TurnS
   const sources = steps
     .flatMap((item) => (item.type === "search" ? item.results : item.status === "error" ? [] : [item]))
     .filter((item) => {
-      const key = identity(item.url)
+      const key = webSourceIdentity(item.url)
 
       if (seen.has(key)) return false
       seen.add(key)
@@ -69,7 +70,7 @@ function step(content: SessionMessageAssistant["content"][number]): SourceStep[]
   if (content.name !== "webfetch") return []
 
   const page = Option.getOrUndefined(
-    decodeURL(currentToolInput(content)).pipe(Option.flatMapNullishOr((input) => source(input.url))),
+    decodeURL(currentToolInput(content)).pipe(Option.flatMapNullishOr((input) => webSource(input.url))),
   )
 
   if (!page) return []
@@ -92,46 +93,9 @@ function search(tool: SessionMessageAssistantTool): SourceStep {
     id: tool.id,
     query: Option.match(decodeQuery(currentToolInput(tool)), { onNone: () => "", onSome: (input) => input.query }),
     status: tool.state.status === "streaming" ? "running" : tool.state.status,
-    results: tool.state.status === "completed" ? results(currentToolOutput(tool) ?? "") : [],
+    results: tool.state.status === "completed" ? webSearchResults(currentToolOutput(tool) ?? "") : [],
     error: currentToolError(tool),
   }
-}
-
-// The websearch tool keeps its structured results out of the message and writes each one as a `## [title](url)`
-// heading in its text content (packages/core/src/tool/plugin/websearch.ts); a result without a title repeats its URL.
-function results(text: string) {
-  return text.split("\n").flatMap((line): SourceResult[] => {
-    if (!line.startsWith("## [") || !line.endsWith(")")) return []
-
-    const split = line.lastIndexOf("](")
-
-    if (split < 4) return []
-
-    const result = source(line.slice(split + 2, -1))
-
-    if (!result) return []
-
-    const title = line.slice(4, split).trim()
-
-    return [{ ...result, title: title && title !== result.url ? title : undefined }]
-  })
-}
-
-function source(url: string): SourceResult | undefined {
-  if (!URL.canParse(url)) return undefined
-
-  const parsed = new URL(url)
-
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined
-
-  return { url, host: parsed.hostname, site: parsed.hostname.replace(/^www\./, "") }
-}
-
-// One source per page: the scheme, `www.`, a trailing slash and the fragment don't make another.
-function identity(url: string) {
-  const parsed = new URL(url)
-
-  return `${parsed.hostname.replace(/^www\./, "")}${parsed.pathname.replace(/\/+$/, "")}${parsed.search}`
 }
 
 function path(url: string) {

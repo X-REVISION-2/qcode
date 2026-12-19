@@ -1,6 +1,5 @@
 import { A } from "@solidjs/router"
 import { createSignal, onMount } from "solid-js"
-import { LanguagePicker } from "~/component/language-picker"
 import { useI18n } from "~/context/i18n"
 import { useLanguage } from "~/context/language"
 import "./legal.css"
@@ -17,16 +16,13 @@ export function Legal() {
         <SystemStatusLink />
       </span>
       <span>
-        <A href={language.route("/brand")}>{i18n.t("legal.brand")}</A>
+        <A href={language.route("/brand")}>{"Brand"}</A>
       </span>
       <span>
-        <A href={language.route("/legal/privacy-policy")}>{i18n.t("legal.privacy")}</A>
+        <A href={language.route("/legal/privacy-policy")}>{"Privacy"}</A>
       </span>
       <span>
-        <A href={language.route("/legal/terms-of-service")}>{i18n.t("legal.terms")}</A>
-      </span>
-      <span>
-        <LanguagePicker align="right" />
+        <A href={language.route("/legal/terms-of-service")}>{"Terms"}</A>
       </span>
     </div>
   )

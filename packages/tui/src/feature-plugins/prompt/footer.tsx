@@ -7,6 +7,7 @@ import { useInteractivity } from "../../context/interactivity"
 import { stringWidth } from "../../util/string-width"
 import { createGoal, GoalStatus } from "./goal"
 import { busyCounts, busyTab } from "../../routes/session/composer/tabs"
+import { createSessionEstimate } from "../system/stats-data"
 
 const money = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -29,6 +30,7 @@ export function PromptFooter(props: {
   const scripts = createMemo(() => label(counts().scripts, "script"))
   const subagents = createMemo(() => label(counts().subagents, "subagent"))
   const shells = createMemo(() => label(counts().shells, "shell"))
+  const estimate = createSessionEstimate(props.context, () => props.sessionID)
   const status = createMemo(() => {
     if (!props.sessionID) return []
     const session = props.context.data.session.get(props.sessionID)
@@ -42,6 +44,7 @@ export function PromptFooter(props: {
     return [
       usage ? formatContextUsage(usage.tokens, usage.percent) : undefined,
       cost > 0 ? money.format(cost) : undefined,
+      estimate() ? `est. API ${estimate()}` : undefined,
     ].filter((item): item is string => Boolean(item))
   })
   const live = createMemo(() => [scripts(), subagents(), shells()].filter((item): item is string => Boolean(item)))

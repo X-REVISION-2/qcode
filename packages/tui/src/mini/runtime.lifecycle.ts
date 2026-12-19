@@ -55,6 +55,7 @@ type CycleResult = {
 
 export type LifecycleInput = {
   host: MiniHost
+  demo?: boolean
   getDirectory: () => string
   findFiles: (query: string) => Promise<string[]>
   agents: RunAgent[]
@@ -213,6 +214,7 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
   let detachSigintListener: (() => void) | undefined
 
   const footer = new RunFooter(renderer, {
+    demo: input.demo,
     directory: input.getDirectory,
     findFiles: input.findFiles,
     agents: input.agents,

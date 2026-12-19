@@ -281,7 +281,10 @@ test("busy labels depend only on the tool and whether it is still being prepared
   expect(busyLabel(tool("s", "shell", "running"))).toBe("Running command…")
   expect(busyLabel(tool("r", "read", "running"))).toBe("Running read…")
   expect(busyLabel(tool("x", "execute", "running"))).toBe("Running code…")
-  expect(busyLabel({ type: "reasoning", text: "", time: { created: 1 } })).toBe("Thinking…")
+  const reasoning = { type: "reasoning" as const, text: "", time: { created: 1 } }
+  expect(busyLabel(reasoning)).toBe("Thinking…")
+  expect(busyLabel(reasoning, "a")).not.toBe("Thinking…")
+  expect(busyLabel(reasoning, "a", false)).toBe("Thinking…")
 })
 
 test("a finished execute with no nested calls counts as one tool", () => {

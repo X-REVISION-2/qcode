@@ -59,7 +59,7 @@ export function OpenSourceFork() {
   return (
     <div data-component="oss-fork" data-design="ossVariant">
       <h3 data-slot="heading" data-design-copy="home.fork.title">
-        {designCopy("home.fork.title", i18n.t("home.fork.title"))}
+        {designCopy("home.fork.title", "Make it yours. Fork it.")}
       </h3>
       <div
         data-slot="terminal"
@@ -73,9 +73,9 @@ export function OpenSourceFork() {
         style={wash.armed() ? revealMotion("type", siteSettings.logoTuning) : undefined}
       >
         <div data-slot="bar">
-          <span>{i18n.t("home.install.terminal")}</span>
+          <span>{"Terminal"}</span>
           <button type="button" data-slot="copy" aria-live="polite" onClick={copy}>
-            {copied() ? i18n.t("site.action.copied") : i18n.t("home.fork.copy")}
+            {copied() ? "Copied" : "Copy commands"}
           </button>
         </div>
         <pre>
@@ -108,20 +108,20 @@ export function OpenSourceFork() {
       </div>
       <ul data-slot="points">
         <li>
-          <h4>{i18n.t("home.fork.interface.title")}</h4>
-          <p>{i18n.t("home.fork.interface.body")}</p>
+          <h4>{"Change the interface"}</h4>
+          <p>{"The terminal UI, web app and desktop app are all in the repo."}</p>
         </li>
         <li>
-          <h4>{i18n.t("home.fork.agents.title")}</h4>
+          <h4>{"Add an agent or plugin"}</h4>
           <p>
             <Rich
-              value={rich(i18n.t("home.fork.agents.body"), { plugins: `https://opencode.ai${docsUrl("/plugins/")}` })}
+              value={rich("Define agents in Markdown, or write [plugins](plugins) for OpenCode's events.", { plugins: `https://opencode.ai${docsUrl("/plugins/")}` })}
             />
           </p>
         </li>
         <li>
-          <h4>{i18n.t("home.fork.build.title")}</h4>
-          <p>{i18n.t("home.fork.build.body")}</p>
+          <h4>{"Ship your own build"}</h4>
+          <p>{"It's MIT licensed, so you can build the CLI or desktop app and ship it as your own."}</p>
         </li>
       </ul>
     </div>

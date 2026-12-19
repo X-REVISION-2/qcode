@@ -32,6 +32,7 @@ export const Plugin = define({
       skills: [],
       complete: false,
     }
+    const local = new Set<Skill.ID>()
     const watches = yield* FiberMap.make<string>()
     const changes = yield* PubSub.sliding<string>(1)
     const lock = Semaphore.makeUnsafe(1)
@@ -162,9 +163,14 @@ export const Plugin = define({
         yield* FiberMap.clear(watches)
         loaded.complete = true
         const skills = new Map<Skill.ID, Skill.Info>()
+        local.clear()
         const current = loaded.sources
         for (const source of current) {
-          for (const skill of yield* load(source)) skills.set(skill.id, skill)
+          for (const skill of yield* load(source)) {
+            skills.set(skill.id, skill)
+            if (source.type === "directory") local.add(skill.id)
+            else local.delete(skill.id)
+          }
         }
         loaded.skills = Array.from(skills.values())
         if (file) {
@@ -195,8 +201,16 @@ export const Plugin = define({
       Effect.forkScoped({ startImmediately: true }),
     )
     yield* refresh()
-    yield* ctx.skill.transform((editor) => {
-      for (const skill of loaded.skills) editor.add(skill)
+    const skillService = yield* Skill.Service
+    yield* skillService.transform((editor) => {
+      for (const skill of loaded.skills) editor.add(skill, undefined, local.has(skill.id) ? { type: "local-config" } : undefined)
     })
+    yield* skillService.onLocalRefresh("config", (root) => Effect.gen(function* () {
+      if (root && !loaded.sources.some((source) => source.type === "directory" && source.path === root)) {
+        loaded.sources.push(Skill.DirectorySource.make({ type: "directory", path: AbsolutePath.make(root) }))
+      }
+      yield* refresh("skill editor").pipe(Effect.provideService(FSUtil.Service, fs))
+      yield* ctx.skill.reload()
+    }))
   }),
 })

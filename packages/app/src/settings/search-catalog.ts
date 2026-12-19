@@ -298,7 +298,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },
-  { tab: "models", label: "settings.models.title", keywords: "model picker visibility" },
+  { tab: "models", label: "settings.models.title", keywords: "model picker visibility fallback quota usage limit" },
   { tab: "extensions", label: "settings.tab.extensions" },
   {
     tab: "extensions",

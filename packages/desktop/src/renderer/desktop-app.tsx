@@ -58,7 +58,15 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   const url = new URL(initialUrl, "http://localhost")
   const qcode = import.meta.env.VITE_QCODE_DESKTOP === true
   const platform = createDesktopPlatform(props.api, windowState)
-  if (qcode) platform.qcode = { downloadMLX: props.api.qcodeMLXDownload, searchMLX: props.api.searchQcodeMLX, startMLX: props.api.startQcodeMLX }
+  if (qcode) {
+    platform.qcode = {
+      mlx: platform.os === "macos" ? {
+        downloadMLX: props.api.qcodeMLXDownload,
+        searchMLX: props.api.searchQcodeMLX,
+        startMLX: props.api.startQcodeMLX,
+      } : undefined,
+    }
+  }
 
   const startup = createStartupDriver({
     api: props.api,

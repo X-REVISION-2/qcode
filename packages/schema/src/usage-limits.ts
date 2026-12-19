@@ -74,3 +74,18 @@ export const Info = Schema.Struct({
   go: Go.pipe(optional),
   budgets: Schema.Array(Budget),
 }).annotate({ identifier: "UsageLimits.Info" })
+
+export interface MistralBudget extends Schema.Schema.Type<typeof MistralBudget> {}
+export const MistralBudget = Schema.Struct({
+  usedPercent: Schema.Finite,
+  remaining: Schema.Finite,
+  total: Schema.Finite,
+  currency: Schema.NullOr(Schema.String),
+  resetsAt: Instant,
+}).annotate({ identifier: "UsageLimits.MistralBudget" })
+
+export interface Mistral extends Schema.Schema.Type<typeof Mistral> {}
+export const Mistral = Schema.Struct({
+  api: MistralBudget,
+  vibe: MistralBudget,
+}).annotate({ identifier: "UsageLimits.Mistral" })

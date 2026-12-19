@@ -107,9 +107,9 @@ export async function copyBuiltCliToResources(root: string, dest = windowsify("r
 // The package directory is an npm package: its package.json version is the string the executable
 // prints for --version. Writing it next to the executable spares the desktop a ~400 ms spawn of the
 // 200 MB binary on first launch.
-async function copyCliToResources(pkg: string, dest: string) {
+export async function copyCliToResources(pkg: string, dest: string, executable = "opencode") {
   const cli = getCurrentCli()
-  await copyFile(join(pkg, "bin", cli.os === "win32" ? "opencode.exe" : "opencode"), dest)
+  await copyFile(join(pkg, "bin", cli.os === "win32" ? `${executable}.exe` : executable), dest)
   await prepareCli(dest)
 
   const manifest = Option.getOrUndefined(

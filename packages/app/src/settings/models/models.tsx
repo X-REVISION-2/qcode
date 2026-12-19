@@ -32,6 +32,9 @@ import {
   type ModelsRevealEvent,
 } from "./machine"
 
+import { GoFailover } from "./go-failover"
+import { ModelFallbacks } from "./fallbacks"
+
 import "@/settings/settings.css"
 
 type ModelItem = ReturnType<ReturnType<typeof useModels>["list"]>[number]
@@ -221,6 +224,10 @@ export const SettingsModels: Component<{
       </div>
 
       <div class="settings-tab-body settings-models">
+        <div hidden={searching()}>
+          <GoFailover />
+          <ModelFallbacks />
+        </div>
         <Show
           when={!list.grouped.loading}
           fallback={

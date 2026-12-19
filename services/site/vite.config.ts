@@ -41,6 +41,7 @@ function notFoundInDev(): PluginOption {
 }
 
 export default defineConfig({
+  resolve: process.env.SITE_NODE_BUILD ? { alias: { "#resource": new URL("./src/lib/resource.node.ts", import.meta.url).pathname } } : undefined,
   plugins: [
     // Before Solid compiles JSX, in both the server and browser builds (script/fold-settings.ts).
     foldSettingsForProduction(),
@@ -49,7 +50,7 @@ export default defineConfig({
     }) as PluginOption,
     nitro({
       compatibilityDate: "2024-09-19",
-      preset: "cloudflare-module",
+      preset: process.env.SITE_NODE_BUILD ? "node-server" : "cloudflare-module",
       cloudflare: {
         nodeCompat: true,
       },
@@ -89,7 +90,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      external: ["cloudflare:workers"],
+      external: process.env.SITE_NODE_BUILD ? [] : ["cloudflare:workers"],
     },
     minify: false,
     // The stylesheets the pages load are minified even though the Worker's code is not.

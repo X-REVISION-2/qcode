@@ -29,7 +29,7 @@ export default function Font() {
       <Meta name="description" content={fontContent.description} />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: "/" },
+          { name: "Home", path: "/" },
           { name: fontContent.title, path: "/font" },
         ])}
       />

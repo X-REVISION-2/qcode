@@ -1,0 +1,520 @@
+import { createResource, createSignal, For, onCleanup, onMount } from "solid-js"
+import type { OpenCodeClient } from "@opencode/client"
+import { useClient } from "../context/client"
+import { useClipboard } from "../context/clipboard"
+import { useLocation } from "../context/location"
+import { useLocal } from "../context/local"
+import { useData } from "../context/data"
+import { useTheme } from "../context/theme"
+import { DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
+import { DialogPrompt } from "../ui/dialog-prompt"
+import { DialogSelect } from "../ui/dialog-select"
+import { useToast } from "../ui/toast"
+import type { PromptRef } from "./prompt"
+
+export const qcodeCommands = [
+  { mode: "policy", slash: "local-only", title: "Local-only sessions" },
+  { mode: "doctor", slash: "doctor", title: "Workspace Doctor" },
+  { mode: "budget", slash: "budget", title: "Session spending limit" },
+  { mode: "prompts", slash: "prompts", title: "Prompt library" },
+  { mode: "handoff", slash: "handoff", title: "Session handoff" },
+  { mode: "checks", slash: "verify", title: "Verification dashboard" },
+  { mode: "search", slash: "search-sessions", title: "Search conversations" },
+  { mode: "baseline", slash: "baseline", title: "Workspace change baseline" },
+  { mode: "profiles", slash: "profiles", title: "Task profiles" },
+  { mode: "recover", slash: "recover", title: "Recover with another model" },
+] as const
+
+type Mode = (typeof qcodeCommands)[number]["mode"]
+type API = OpenCodeClient["experimental"]["qcode"]["workspace"]
+type Input = Parameters<API>[0]
+type Output = Awaited<ReturnType<API>>
+type Item = NonNullable<Output["items"]>[number]
+type Option = { value: string; title: string; description?: string }
+
+export function DialogQcode(props: {
+  mode: Mode
+  sessionID?: string
+  prompt: () => PromptRef | undefined
+  openSession: (id: string, messageID?: string) => void
+}) {
+  const client = useClient()
+  const location = useLocation().ref
+  const local = useLocal()
+  const data = useData()
+  const dialog = useDialog()
+  const clipboard = useClipboard()
+  const toast = useToast()
+  const theme = useTheme()
+  const title = qcodeCommands.find((item) => item.mode === props.mode)!.title
+  const call = (input: Omit<Input, "location" | "sessionID">) =>
+    client.api.experimental.qcode.workspace({ ...input, location, sessionID: props.sessionID })
+  const show = () => dialog.replace(list)
+  const fail = (error: unknown) => toast.error(error)
+
+  function insert(text: string) {
+    const prompt = props.prompt()
+    if (!prompt) throw new Error("Open a session composer first.")
+    prompt.setMode("normal")
+    const draft = prompt.current
+    prompt.set({ ...draft, text: draft.text ? `${draft.text}\n\n${text}` : text })
+    dialog.clear()
+    prompt.focus()
+  }
+
+  function ask(
+    heading: string,
+    value: string,
+    confirm: (text: string) => void | Promise<void>,
+    back = show,
+    description?: string,
+  ) {
+    dialog.replace(() => {
+      const [busy, setBusy] = createSignal(false)
+      return (
+        <DialogPrompt
+          title={heading}
+          value={value}
+          subtitle={description}
+          onCancel={back}
+          busy={busy()}
+          onConfirm={async (text) => {
+            if (busy()) return
+            setBusy(true)
+            try {
+              await confirm(text)
+            } catch (error) {
+              fail(error)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        />
+      )
+    })
+  }
+
+  function choose(
+    heading: string,
+    options: Option[],
+    select: (value: string) => void | Promise<void>,
+    back = show,
+    description?: string,
+  ) {
+    dialog.replace(() => (
+      <DialogSelect
+        title={heading}
+        description={description}
+        options={options}
+        onCancel={back}
+        onSelect={async ({ value }) => {
+          try {
+            await select(value)
+          } catch (error) {
+            fail(error)
+          }
+        }}
+      />
+    ))
+  }
+
+  function report(heading: string, text: string, attach = false, back = show) {
+    dialog.replace(() => (
+      <DialogLayout header={<DialogHeader title={heading} />}>
+        <scrollbox height={12} marginBottom={1}>
+          <For each={text.split("\n")}>
+            {(line) => (
+              <text fg={theme.text.base} wrapMode="word">
+                {line || " "}
+              </text>
+            )}
+          </For>
+        </scrollbox>
+        <DialogSelect
+          title="Actions"
+          options={[
+            { value: "copy", title: "Copy to clipboard" },
+            ...(attach ? [{ value: "insert", title: "Insert into composer" }] : []),
+            { value: "back", title: "Back" },
+          ]}
+          onCancel={back}
+          onSelect={async ({ value }) => {
+            try {
+              if (value === "copy") {
+                await clipboard.write(text)
+                toast.show({ message: "Copied", variant: "success" })
+              }
+              if (value === "insert") insert(text)
+              if (value === "back") back()
+            } catch (error) {
+              fail(error)
+            }
+          }}
+        />
+      </DialogLayout>
+    ))
+  }
+
+  function editPrompt(item?: Item) {
+    ask(item ? "Edit prompt name" : "New prompt name", item?.title ?? "", (name) => {
+      ask(
+        "Prompt text — use {{placeholder}} for variables",
+        item?.text ?? "",
+        async (text) => {
+          try {
+            await call({ action: "save-prompt", id: item?.id, title: name, text })
+            show()
+          } catch (error) {
+            fail(error)
+          }
+        },
+        show,
+      )
+    })
+  }
+
+  function expandPrompt(item: Item) {
+    const template = item.text ?? ""
+    const names = [...new Set([...template.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map((match) => match[1]!))]
+    const values = new Map<string, string>()
+    const next = (index: number) => {
+      const name = names[index]
+      if (!name) return insert(template.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (_, key) => values.get(key) ?? ""))
+      ask(
+        `Value for ${name}`,
+        "",
+        (value) => {
+          values.set(name, value)
+          next(index + 1)
+        },
+        show,
+      )
+    }
+    next(0)
+  }
+
+  function saveProfile(item?: Item) {
+    const selection = local.model.selection()
+    const agent = local.agent.current()?.id
+    if (!selection || !agent) return fail(new Error("Choose a model and agent first."))
+    ask("Save current model, effort and agent", item?.title ?? "", async (name) => {
+      try {
+        await call({
+          action: "save-profile",
+          id: item?.id,
+          title: name,
+          agent,
+          model: { id: selection.modelID, providerID: selection.providerID, variant: selection.variant },
+        })
+        show()
+      } catch (error) {
+        fail(error)
+      }
+    })
+  }
+
+  function applyProfile(item: Item) {
+    if (!item.model || !item.agent) throw new Error("Profile is incomplete.")
+    const model = { providerID: item.model.providerID, modelID: item.model.id }
+    if (!local.model.available(model) || !local.agent.list().some((agent) => agent.id === item.agent))
+      throw new Error("The saved model or agent is unavailable in this project.")
+    const info = data.location.model
+      .list(location)
+      ?.find((entry) => entry.providerID === model.providerID && entry.id === model.modelID)
+    if (
+      item.model.variant &&
+      item.model.variant !== "default" &&
+      !info?.variants.some((variant) => variant.id === item.model?.variant)
+    )
+      throw new Error("The saved effort is unavailable for this model.")
+    local.agent.set(item.agent)
+    local.model.set(model, { recent: true })
+    local.model.variant.set(item.model.variant)
+    dialog.clear()
+    props.prompt()?.focus()
+  }
+
+  function libraryItem(item: Item) {
+    const prompt = props.mode === "prompts"
+    choose(
+      item.title,
+      [
+        { value: "use", title: prompt ? "Insert prompt" : "Apply profile" },
+        { value: "edit", title: prompt ? "Edit prompt" : "Replace with current selections / rename" },
+        { value: "delete", title: "Delete" },
+      ],
+      async (action) => {
+        if (action === "use") return prompt ? expandPrompt(item) : applyProfile(item)
+        if (action === "edit") return prompt ? editPrompt(item) : saveProfile(item)
+        choose(
+          `Delete ${item.title}?`,
+          [
+            { value: "keep", title: "Keep" },
+            { value: "delete", title: "Delete" },
+          ],
+          async (value) => {
+            if (value === "delete") await call({ action: prompt ? "delete-prompt" : "delete-profile", id: item.id })
+            show()
+          },
+        )
+      },
+    )
+  }
+
+  function policyView(result: Output) {
+    const policy = result.policy!
+    const name = props.sessionID ? "Session and subagents" : "Defaults for new sessions in this project"
+    const save = async (next: NonNullable<Input["policy"]>) => {
+      try {
+        await call({ action: "set-policy", policy: next })
+        show()
+      } catch (error) {
+        fail(error)
+      }
+    }
+    if (props.mode === "budget") {
+      ask(
+        `${name} — spending limit (USD)`,
+        policy.spendLimit?.toString() ?? "",
+        (value) => {
+          const amount = value.trim() ? Number(value) : null
+          if (amount !== null && (!Number.isFinite(amount) || amount <= 0))
+            return fail(new Error("Enter a positive dollar amount or leave blank to clear."))
+          return save({ spendLimit: amount })
+        },
+        () => dialog.clear(),
+        `Recorded: $${Number(result.cost ?? 0).toFixed(4)}. A blank limit disables it. In-flight calls can exceed the threshold.`,
+      )
+      return
+    }
+    choose(
+      title,
+      [
+        { value: "on", title: `Enable local-only${policy.localOnly ? " · Current" : ""}` },
+        { value: "off", title: `Allow configured providers${!policy.localOnly ? " · Current" : ""}` },
+      ],
+      (value) => save({ localOnly: value === "on" }),
+      () => dialog.clear(),
+      `${name}. Inference is restricted to loopback model endpoints on the server; other tools may still use the network.`,
+    )
+  }
+
+  function searchConversations(query: string) {
+    dialog.replace(() => {
+      const [result] = createResource(() =>
+        call({ action: "search", query }).catch((error) => {
+          fail(error)
+          return {} as Output
+        }),
+      )
+      const items = () => result()?.items ?? []
+      return (
+        <DialogSelect
+          title={`Conversations matching ${query}`}
+          description={result.loading ? "Searching…" : `${items().length} matches`}
+          options={items().map((item) => ({
+            value: item.id,
+            title: item.title,
+            description: item.description ?? undefined,
+          }))}
+          onCancel={show}
+          onSelect={({ value }) => {
+            const item = items().find((entry) => entry.id === value)
+            if (!item?.sessionID) return
+            dialog.clear()
+            props.openSession(item.sessionID, item.messageID ?? undefined)
+          }}
+        />
+      )
+    })
+  }
+
+  function checkRun(id: string) {
+    dialog.replace(() => {
+      const [result, { refetch }] = createResource(() =>
+        call({ action: "check-result", id }).catch((error) => {
+          fail(error)
+          return {} as Output
+        }),
+      )
+      const timer = setInterval(() => {
+        if (result()?.status === "running" || result.loading) void refetch()
+      }, 1000)
+      onCleanup(() => clearInterval(timer))
+      return (
+        <DialogSelect
+          title="Verification result"
+          description={result()?.status ?? "Loading…"}
+          options={
+            result()?.status === "running"
+              ? [{ value: "cancel", title: "Cancel check" }]
+              : [{ value: "report", title: "View output / attach to session" }]
+          }
+          onCancel={show}
+          onSelect={async ({ value }) => {
+            try {
+              if (value === "cancel") {
+                await call({ action: "cancel-check", id })
+                void refetch()
+              }
+              if (value === "report")
+                report(`Verification: ${result()?.status ?? "unknown"}`, result()?.text ?? "No output available.", true)
+            } catch (error) {
+              fail(error)
+            }
+          }}
+        />
+      )
+    })
+  }
+
+  function recovery() {
+    if (!props.sessionID) return fail(new Error("Open a failed session first."))
+    const models = (data.location.model.list(location) ?? []).filter((model) => model.capabilities.tools)
+    const options = models.map((model, index) => ({
+      value: String(index),
+      title: model.name,
+      description: `${model.providerID}/${model.id}`,
+    }))
+    choose(
+      "Recover with another model",
+      options,
+      async (value) => {
+        const model = models[Number(value)]
+        if (!model) return
+        const ref = { providerID: model.providerID, id: model.id }
+        const start = async (variant?: string) => {
+          await call({ action: "recover", model: { ...ref, variant } })
+          local.model.set({ providerID: ref.providerID, modelID: ref.id }, { recent: true })
+          local.model.variant.set(variant)
+          dialog.clear()
+          toast.show({ message: "Recovery started", variant: "success" })
+        }
+        if (model.variants.length)
+          choose(
+            "Reasoning effort",
+            [
+              { value: "", title: "Default" },
+              ...model.variants.map((variant) => ({ value: variant.id, title: variant.id })),
+            ],
+            (variant) => start(variant || undefined),
+            recovery,
+          )
+        else await start()
+      },
+      () => dialog.clear(),
+      "Continue the failed session using its existing messages and completed tool results.",
+    )
+  }
+
+  function list() {
+    if (props.mode === "search") {
+      onMount(() => ask("Search project conversations", "", searchConversations, () => dialog.clear()))
+      return null
+    }
+    if (props.mode === "recover") {
+      onMount(recovery)
+      return null
+    }
+    const action = props.mode === "budget" ? "policy" : props.mode
+    const [loaded] = createResource(() =>
+      call({ action })
+        .then((value) => ({ value, error: undefined }))
+        .catch((error) => ({ value: undefined, error: String(error) })),
+    )
+    const value = () => loaded()?.value
+    const [opened, setOpened] = createSignal(false)
+    const items = () => value()?.items ?? []
+    const options = () => {
+      const rows: Option[] = []
+      if (props.mode === "prompts" || props.mode === "profiles")
+        rows.push({ value: "new", title: props.mode === "prompts" ? "New prompt" : "Save current task profile" })
+      if (props.mode === "baseline" && value() && !value()?.items)
+        rows.push({ value: "capture", title: "Capture baseline now" })
+      if (props.mode === "handoff" && value()?.text) rows.push({ value: "report", title: "View / copy handoff brief" })
+      if ((props.mode === "policy" || props.mode === "budget") && value()?.policy) {
+        const policy = value()!.policy!
+        rows.push({
+          value: "policy",
+          title: "Edit session controls",
+          description:
+            props.mode === "budget"
+              ? `$${Number(value()?.cost ?? 0).toFixed(4)} recorded · ${policy.spendLimit === null ? "No limit" : `$${policy.spendLimit} limit`}`
+              : policy.localOnly
+                ? "Local-only enabled"
+                : "Configured providers allowed",
+        })
+        if (props.mode === "budget" && props.sessionID && data.session.get(props.sessionID)?.outcome === "failed")
+          rows.push({ value: "resume", title: "Resume failed session with current model" })
+      }
+      if (props.mode === "doctor" && items().length)
+        rows.push({ value: "report", title: "View / copy full diagnostic" })
+      return [
+        ...rows,
+        ...items().map((item) => ({
+          value: `item:${item.id}`,
+          title: item.title,
+          searchText: item.text ?? undefined,
+          description:
+            item.description ??
+            item.text?.replace(/\s+/g, " ").slice(0, 120) ??
+            (item.model
+              ? `${item.agent} · ${item.model.providerID}/${item.model.id}${item.model.variant ? ` · ${item.model.variant}` : ""}`
+              : undefined),
+        })),
+      ]
+    }
+    return (
+      <DialogSelect
+        title={title}
+        description={loaded()?.error ?? value()?.text ?? (loaded.loading ? "Loading…" : undefined)}
+        options={options()}
+        onSelect={async ({ value: selected }) => {
+          try {
+            if (selected === "new") return props.mode === "prompts" ? editPrompt() : saveProfile()
+            if (selected === "policy" && value()) return policyView(value()!)
+            if (selected === "resume") {
+              await call({ action: "recover" })
+              dialog.clear()
+              toast.show({ message: "Session resumed", variant: "success" })
+              return
+            }
+            if (selected === "capture") {
+              await call({ action: "capture-baseline" })
+              show()
+              return
+            }
+            if (selected === "report")
+              return report(
+                title,
+                value()?.text ??
+                  items()
+                    .map((item) => `${item.title}\n${item.description}`)
+                    .join("\n\n"),
+                props.mode === "handoff",
+              )
+            const item = items().find((entry) => `item:${entry.id}` === selected)
+            if (!item) return
+            if (props.mode === "prompts" || props.mode === "profiles") return libraryItem(item)
+            if (props.mode === "checks") {
+              if (item.id.startsWith("run:")) return checkRun(item.id.slice(4))
+              if (opened()) return
+              setOpened(true)
+              try {
+                const started = await call({ action: "run-check", id: item.id })
+                if (started.id) checkRun(started.id)
+              } finally {
+                setOpened(false)
+              }
+              return
+            }
+            report(item.title, item.description ?? item.text ?? item.title)
+          } catch (error) {
+            fail(error)
+          }
+        }}
+      />
+    )
+  }
+  return list()
+}

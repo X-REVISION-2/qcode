@@ -1,8 +1,9 @@
-import { createMemo, createSignal } from "solid-js"
+import { createMemo, createSignal, For } from "solid-js"
+import { TextAttributes } from "@opentui/core"
 import { useConfig, useNewDesigns } from "../config"
-import { useThemes } from "../context/theme"
+import { useTheme, useThemes } from "../context/theme"
 import { useDialog, type DialogContext } from "../ui/dialog"
-import { DialogSelect, DialogSelectChoice } from "../ui/dialog-select"
+import { DialogSelect, DialogSelectChoice, type DialogSelectRef } from "../ui/dialog-select"
 import { useToast } from "../ui/toast"
 import { DialogThemeList } from "./dialog-theme-list"
 
@@ -370,6 +371,16 @@ export const settings: Setting[] = [
     keywords: ["selection", "clipboard"],
   },
   {
+    title: "Claude verbs",
+    category: "Fun",
+    path: ["fun", "claude_verbs"],
+    description: 'Use playful thinking labels like "Noodling" and "Flibbertigibbeting"',
+    default: true,
+    values: [false, true],
+    labels: ["off", "on"],
+    keywords: ["thinking", "reasoning", "status"],
+  },
+  {
     title: "Developer tools",
     category: "Debug",
     path: ["debug", "devtools"],
@@ -390,6 +401,7 @@ export function DialogConfig(props: { current?: string }) {
   const newDesigns = useNewDesigns()
   const dialog = useDialog()
   const toast = useToast()
+  const theme = useTheme()
   const themes = useThemes()
   const current = Math.max(
     0,
@@ -397,6 +409,17 @@ export function DialogConfig(props: { current?: string }) {
   )
   const [selected, setSelected] = createSignal(current)
   const [saving, setSaving] = createSignal(false)
+  const tabs = ["All", "Fun"] as const
+  const [tab, setTab] = createSignal<(typeof tabs)[number]>(settings[current].category === "Fun" ? "Fun" : "All")
+  let list: DialogSelectRef<number> | undefined
+
+  const selectTab = (next: (typeof tabs)[number]) => {
+    if (next === tab()) return
+    setTab(next)
+    list?.setFilter("")
+    list?.moveTo(next === "All" ? 0 : settings.findIndex((setting) => setting.category === next))
+  }
+  const toggleTab = () => selectTab(tab() === "All" ? "Fun" : "All")
 
   const value = (setting: Setting) => {
     const current = setting.path.reduce<unknown>((result, key) => {
@@ -418,23 +441,29 @@ export function DialogConfig(props: { current?: string }) {
     return index === undefined || index < 0 ? String(current) : (setting.labels?.[index] ?? String(current))
   }
   const options = createMemo(() =>
-    settings.map((setting, index) => ({
-      title: setting.title,
-      category: setting.category,
-      searchText: setting.keywords?.join(" "),
-      footer: newDesigns() ? (
-        <DialogSelectChoice value={display(setting)} active={selected() === index} open={setting.open !== undefined} />
-      ) : (
-        display(setting)
-      ),
-      footerOverhang: newDesigns() ? 2 : undefined,
-      detail: newDesigns() ? setting.description : undefined,
-      value: index,
-    })),
+    settings
+      .map((setting, index) => ({
+        title: setting.title,
+        category: tab() === "All" ? setting.category : "",
+        searchText: setting.keywords?.join(" "),
+        footer: newDesigns() ? (
+          <DialogSelectChoice
+            value={display(setting)}
+            active={selected() === index}
+            open={setting.open !== undefined}
+          />
+        ) : (
+          display(setting)
+        ),
+        footerOverhang: newDesigns() ? 2 : undefined,
+        detail: newDesigns() ? setting.description : undefined,
+        value: index,
+      }))
+      .filter((option) => tab() === "All" || settings[option.value].category === tab()),
   )
 
-  async function change(direction: number, index = selected()) {
-    if (saving()) return
+  async function change(direction: number, index = list?.selected?.value) {
+    if (index === undefined || saving()) return
     const setting = settings[index]
     const current = value(setting)
     const choices = values(setting)
@@ -461,6 +490,22 @@ export function DialogConfig(props: { current?: string }) {
       searchInTitle
       titlePlaceholder="Search settings"
       options={options()}
+      ref={(ref) => (list = ref)}
+      headerContent={
+        <box flexDirection="row" gap={2} paddingTop={1}>
+          <For each={tabs}>
+            {(item) => (
+              <text
+                fg={tab() === item ? theme.text.base : theme.text.muted}
+                attributes={tab() === item ? TextAttributes.BOLD | TextAttributes.UNDERLINE : undefined}
+                onMouseUp={() => selectTab(item)}
+              >
+                {item}
+              </text>
+            )}
+          </For>
+        </box>
+      }
       // Under new designs the opening setting is focused without the current-item marker; changing a value keeps the
       // selection where it is.
       current={newDesigns() ? undefined : current}
@@ -473,8 +518,13 @@ export function DialogConfig(props: { current?: string }) {
         if (newDesigns() && open) return open(dialog)
         void change(1, option.value)
       }}
-      footerHints={newDesigns() ? [] : [{ title: "change", label: "←/→" }]}
+      footerHints={[
+        { title: "switch tab", label: "Tab" },
+        ...(newDesigns() ? [] : [{ title: "change", label: "←/→" }]),
+      ]}
       bindings={[
+        { bind: "tab", title: "Switch settings tab", group: "Settings", run: toggleTab },
+        { bind: "shift+tab", title: "Switch settings tab", group: "Settings", run: toggleTab },
         {
           bind: "left",
           title: "Previous value",

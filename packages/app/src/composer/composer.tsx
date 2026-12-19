@@ -68,7 +68,12 @@ export function Composer(props: {
   }
 
   return (
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-0">
+      <Show when={import.meta.env.VITE_OPENCODE_TEST_FIXTURES === "1" || import.meta.env.VITE_QCODE_DEMO_DATA === "1"}>
+        <div class="flex h-5 items-center justify-center rounded-t-sm bg-[repeating-linear-gradient(135deg,#000_0px,#000_8px,#facc15_8px,#facc15_16px)]">
+          <span class="bg-[#facc15] px-3 font-medium text-[11px] leading-4 text-black">{language.t("qcode.demoData")}</span>
+        </div>
+      </Show>
       <ComposerEditor
         controller={props.model}
         borderUnderlay={props.borderUnderlay}

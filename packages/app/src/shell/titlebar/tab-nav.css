@@ -579,3 +579,57 @@
   outline: 2px solid var(--v2-border-border-focus);
   outline-offset: -2px;
 }
+
+/* A session's latest outcome remains visible after it has been read. */
+[data-titlebar-tab][data-activity="busy"] { --tab-activity: var(--v2-state-fg-info); }
+[data-titlebar-tab][data-activity="attention"] { --tab-activity: var(--v2-state-fg-warning); }
+[data-titlebar-tab][data-activity="failed"] { --tab-activity: var(--v2-state-fg-danger); }
+[data-titlebar-tab][data-activity="done"] { --tab-activity: var(--v2-state-fg-success); }
+
+[data-titlebar-tab][data-activity] {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tab-activity) 85%, transparent);
+  background: linear-gradient(
+    color-mix(in srgb, var(--tab-activity) 12%, transparent),
+    color-mix(in srgb, var(--tab-activity) 5%, transparent)
+  ), linear-gradient(var(--tab-overlay), var(--tab-overlay)), var(--tab-base);
+}
+
+[data-titlebar-tab][data-activity] [data-mark="busy"] {
+  color: var(--tab-activity);
+}
+
+[data-titlebar-tab][data-activity="done"] :is([data-mark="unread"], [data-slot="tab-avatar-unread-dot"]) {
+  background: var(--tab-activity);
+}
+
+[data-titlebar-tab][data-activity="failed"] [data-slot="tab-avatar-unread-dot"] {
+  background: var(--tab-activity);
+}
+
+:root:not([data-motion="reduce"]) {
+  [data-titlebar-tab][data-activity="busy"] {
+    animation: tab-activity-working 2s ease-in-out infinite alternate;
+  }
+
+  [data-titlebar-tab][data-activity="attention"] {
+    animation: tab-activity-attention 1.3s ease-in-out infinite alternate;
+  }
+
+  [data-titlebar-tab]:is([data-activity="done"], [data-activity="failed"]) {
+    animation: tab-activity-result 650ms ease-out;
+  }
+}
+
+@keyframes tab-activity-working {
+  from { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--tab-activity) 40%, transparent); }
+  to { box-shadow: inset 0 -2px 0 var(--tab-activity), inset 0 -8px 14px -10px var(--tab-activity); }
+}
+
+@keyframes tab-activity-attention {
+  from { box-shadow: inset 0 -2px 0 var(--tab-activity); }
+  to { box-shadow: inset 0 -2px 0 var(--tab-activity), inset 0 0 12px -4px var(--tab-activity); }
+}
+
+@keyframes tab-activity-result {
+  from { box-shadow: inset 0 -2px 0 var(--tab-activity), inset 0 0 16px -3px var(--tab-activity); }
+}

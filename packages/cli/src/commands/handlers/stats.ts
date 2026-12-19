@@ -126,6 +126,7 @@ export function renderStats(stats: SessionStatsInfo, options: RenderOptions) {
           "",
           sessionLine,
           `${metricCount(stats.prompts, "prompt", options.color)} · ${metricCount(stats.steps, "step", options.color)} · ${metricCount(totalTokens, "token", options.color)}`,
+          `Estimated API cost ${estimatedCost(stats)}`,
           `${toolSummary} · ${metricCount(stats.activeDays, "active day", options.color)} · best streak ${style(stats.streak.toString(), primary, options.color)} day${stats.streak === 1 ? "" : "s"}`,
           "",
           style("opencode.ai", "2", options.color),
@@ -196,6 +197,7 @@ function renderCost(stats: SessionStatsInfo) {
   return [
     "COST & TOKENS",
     row("cost", `$${stats.cost.toFixed(2)}`),
+    row("estimated API cost", estimatedCost(stats)),
     row("input", formatNumber(stats.tokens.input)),
     row("output", formatNumber(stats.tokens.output)),
     row("reasoning", formatNumber(stats.tokens.reasoning)),
@@ -203,6 +205,13 @@ function renderCost(stats: SessionStatsInfo) {
     row("cache write", formatNumber(stats.tokens.cache.write)),
     row("cached input", formatPercent(cached)),
   ]
+}
+
+function estimatedCost(stats: SessionStatsInfo) {
+  const tokens = TokenUsage.total(stats.tokens)
+  if (stats.estimatedCost === undefined || (tokens > 0 && (stats.unpricedTokens ?? 0) >= tokens)) return "unavailable"
+  const amount = stats.estimatedCost > 0 && stats.estimatedCost < 0.01 ? "<$0.01" : `$${stats.estimatedCost.toFixed(2)}`
+  return stats.unpricedTokens ? `${amount} (partial)` : amount
 }
 
 function renderModels(stats: SessionStatsInfo, limit: number, width: number) {

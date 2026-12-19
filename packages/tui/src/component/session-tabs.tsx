@@ -99,7 +99,8 @@ type TabContextMenuState = {
 }
 
 type ContextController = ReturnType<typeof useSessionTabs>
-export type SessionTabsStatus = Omit<ReturnType<ContextController["status"]>, "unread"> & {
+export type SessionTabsStatus = Omit<ReturnType<ContextController["status"]>, "unread" | "outcome"> & {
+  outcome?: ReturnType<ContextController["status"]>["outcome"]
   unread: SessionTabUnread | undefined
 }
 export const EMPTY_SESSION_TAB_STATUS: SessionTabsStatus = {
@@ -124,9 +125,18 @@ const glowTextColor = (base: RGBA, glow: RGBA, index: number, width: number, lev
   tint(base, glow, 0.12 * unreadGlowIntensity(index, width) * level)
 
 function tabFeedbackColor(status: SessionTabsStatus, theme: ReturnType<typeof useTheme>) {
-  if (status.attention) return theme.hue.accent[200]
-  if (status.unread === "error") return theme.text.feedback.error.base
+  if (status.attention) return theme.text.feedback.warning.base
+  if (status.busy) return theme.text.feedback.info.base
+  if (status.outcome === "failed" || status.unread === "error") return theme.text.feedback.error.base
+  if (status.outcome === "succeeded" || status.unread === "activity") return theme.text.feedback.success.base
   return undefined
+}
+
+function tabHasGlow(status: SessionTabsStatus) {
+  return Boolean(
+    status.attention ||
+      (!status.busy && (status.outcome === "failed" || status.outcome === "succeeded" || status.unread !== undefined)),
+  )
 }
 
 function TabIndicator(props: {
@@ -161,8 +171,9 @@ function TabIndicator(props: {
   })
   const fading = () => !props.status.unread && fade.value().opacity > 0
   const color = () => {
-    if (props.numbers || props.selected) return props.color
-    if (unread()) return props.unreadColor
+    if (props.status.attention || runs() || props.numbers) return props.color
+    if (unread() || props.status.outcome === "failed" || props.status.outcome === "succeeded") return props.unreadColor
+    if (props.selected) return props.color
     if (!fading()) return props.color
     const opacity = fade.value().opacity
     // Brighten during the first fifth, then dissolve into the tab background.
@@ -176,6 +187,8 @@ function TabIndicator(props: {
     if (props.status.attention === "question") return "?"
     if (runs()) return spinner().frames[0]
     if (props.label === "+") return "+"
+    if (props.status.outcome === "failed") return "×"
+    if (props.status.outcome === "succeeded") return "✓"
     if (props.status.unread || fading()) return TAB_UNREAD_MARKERS[props.unreadMarker ?? "small-dot"]
     return props.idleLabel ?? ""
   }
@@ -563,8 +576,8 @@ function VerticalSessionTabs(props: {
   const compact = createMemo(() => width() < SESSION_TABS_COMPACT_BREAKPOINT)
   const tooltipWidth = () => Math.min(54, dimensions().width - width())
   const stride = () => (compact() ? 2 : 3)
-  const unreadColor = () => theme.hue.accent[200]
-  const activeNumber = () => theme.hue.interactive[200]
+  const unreadColor = () => theme.text.feedback.success.base
+  const activeNumber = () => theme.text.feedback.info.base
   const idleNumber = () => tint(theme.text.formfield.base, background(), 0.55)
   const separatorUpperPulseColor = createMemo(() => tint(background(), theme.text.base, 0.04))
   const separatorLowerPulseColor = createMemo(() => tint(background(), theme.text.base, 0.05))
@@ -626,9 +639,7 @@ function VerticalSessionTabs(props: {
               ...status,
               complete: sessionTabComplete(status.unread, status.busy),
               runs: status.busy && !status.attention,
-              glows: Boolean(
-                status.attention || (tab.sessionID !== activeID() && !status.busy && status.unread !== undefined),
-              ),
+              glows: tabHasGlow(status),
             },
           ] as const
         }),
@@ -803,11 +814,11 @@ function VerticalSessionTabs(props: {
                 if (status().unread !== undefined) return (lastGlowHue = unreadColor())
                 return lastGlowHue ?? unreadColor()
               }
-              const pulseColor = createMemo(() => tint(pulseBackground(), theme.text.base, 0.25))
+              const pulseColor = createMemo(() => tint(pulseBackground(), glowHue(), 0.65))
               const flashColor = createMemo(() => tint(pulseBackground(), theme.text.base, 0.7))
               const glowLevel = createGlowLevel(() => selected() && Boolean(status().attention), animations)
               const glowColor = createMemo(() => tint(pulseBackground(), glowHue(), 0.45 * glowLevel()))
-              const detailPulseColor = createMemo(() => tint(pulseBackground(), theme.text.base, 0.13))
+              const detailPulseColor = createMemo(() => tint(pulseBackground(), glowHue(), 0.35))
               const detailFlashColor = createMemo(() => tint(pulseBackground(), theme.text.base, 0.42))
               const detailGlowColor = createMemo(() => tint(pulseBackground(), glowHue(), 0.25 * glowLevel()))
               const detailColor = createMemo(() => tint(theme.text.muted, pulseBackground(), 0.35))
@@ -828,7 +839,7 @@ function VerticalSessionTabs(props: {
               )
               createEffect(() =>
                 numberGlow.animate({
-                  level: status().attention || status().unread === "error" || complete() ? 1 : 0,
+                  level: glows() ? 1 : 0,
                 }),
               )
               const previous = createMemo(() => items()[index() - 1])
@@ -946,11 +957,11 @@ function VerticalSessionTabs(props: {
                         label={sessionTabNumberLabel(index())}
                         idleLabel={Locale.graphemes(title().trimStart())[0] ?? "U"}
                         color={
-                          selected()
+                          tabFeedbackColor(status(), theme) ?? (selected()
                             ? theme.text.base
                             : props.numbers
                               ? numberColor()
-                              : (tabFeedbackColor(status(), theme) ?? (runs() ? activeNumber() : foreground()))
+                              : (runs() ? activeNumber() : foreground()))
                         }
                         unreadColor={tabFeedbackColor(status(), theme) ?? unreadColor()}
                         backgroundColor={pulseBackground()}
@@ -1315,8 +1326,8 @@ function HorizontalSessionTabs(props: {
   onCleanup(clearCloseHold)
   // A captured drag ends with a synthetic up on its drop target; do not turn that into a click.
   let suppressClick = false
-  const unreadColor = () => theme.hue.accent[200]
-  const activeNumber = () => theme.hue.interactive[200]
+  const unreadColor = () => theme.text.feedback.success.base
+  const activeNumber = () => theme.text.feedback.info.base
   const idleNumber = () => tint(theme.text.formfield.base, theme.background.base, 0.55)
   const newTab = () => tabs.newTab?.() ?? false
   const activeID = createMemo(() => (newTab() ? NEW_SESSION_TAB.sessionID : tabs.current()))
@@ -1561,15 +1572,14 @@ function HorizontalSessionTabs(props: {
             // A dragged tab lifts to full selected elevation while it is held.
             return tint(base, theme.decrease(theme.background.raised.base), dragged() ? 1 : selection())
           })
-          const pulseColor = () => tint(background(), theme.text.base, 0.45)
+          const pulseColor = () => tint(background(), feedbackColor() ?? theme.text.base, 0.7)
           // The edge flash washes toward a brighter stop on the same background-to-text ramp,
           // so it reads as a lift of the pulse color rather than a different hue.
           const flashColor = () => tint(background(), theme.text.base, 0.65)
           const feedbackColor = () => tabFeedbackColor(status(), theme)
           const glowLevel = createGlowLevel(() => selected() && Boolean(status().attention), animations)
           const glowColor = createMemo(() => tint(background(), feedbackColor() ?? unreadColor(), glowLevel()))
-          const glows = () =>
-            Boolean(status().attention || (!selected() && !status().busy && status().unread !== undefined))
+          const glows = () => tabHasGlow(status())
           const title = () => data?.session.get(tab.sessionID)?.title ?? tab.title ?? "Untitled session"
           const tabNumber = createMemo(() => items().findIndex((item) => item.sessionID === tab.sessionID) + 1)
           const numberWidth = () => Math.max(2, String(items().length).length)
@@ -1678,7 +1688,7 @@ function HorizontalSessionTabs(props: {
                 color={pulseColor()}
                 glowColor={glowColor()}
                 flashColor={flashColor()}
-                completionColor={unreadColor()}
+                completionColor={feedbackColor() ?? unreadColor()}
                 backgroundColor={background()}
                 onLevel={setSweepLevel}
               />

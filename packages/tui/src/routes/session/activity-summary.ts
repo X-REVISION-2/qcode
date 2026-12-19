@@ -1,3 +1,4 @@
+import { thinkingVerb } from "./thinking-verb"
 import type {
   SessionMessageAssistant,
   SessionMessageAssistantReasoning,
@@ -24,6 +25,7 @@ export function summarizeActivity(
   message: (messageID: string) => SessionMessageInfo | undefined,
   pending: readonly PartRef[],
   closed: boolean,
+  claudeVerbs?: boolean,
 ) {
   const entries: SessionEntry[] = []
   visitEntries(node.children, (entry) => entries.push(entry))
@@ -40,12 +42,15 @@ export function summarizeActivity(
   )
   const summary = activitySummary(items, files.size, closed)
   const current = items.find((item) => isActive(item, closed))
-  return { ...summary, label: summary.label || (current ? busyLabel(current.part) : "") }
+  return {
+    ...summary,
+    label: summary.label || (current ? busyLabel(current.part, current.message.id, claudeVerbs) : ""),
+  }
 }
 
 /** Status for a running item, independent of its details, so it doesn't flicker as they arrive. */
-export function busyLabel(part: Item["part"]) {
-  if (part.type === "reasoning") return "Thinking…"
+export function busyLabel(part: Item["part"], messageID?: string, claudeVerbs?: boolean) {
+  if (part.type === "reasoning") return `${thinkingVerb(messageID, claudeVerbs)}…`
   const name = canonicalToolName(part.name)
   const noun = name === "shell" ? "command" : name === "execute" ? "code" : name
   return `${part.state.status === "streaming" ? "Preparing" : "Running"} ${noun}…`

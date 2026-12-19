@@ -3,6 +3,7 @@ import { once } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
 import { listMLXModels, mlxPort, mlxRepository } from "@opencode/util/qcode-mlx"
 import { app } from "electron"
+import { QCODE_DESKTOP } from "../constants"
 
 const endpoint = `http://127.0.0.1:${mlxPort}/v1/models`
 let active: { process: ChildProcess; model: string } | undefined
@@ -21,7 +22,7 @@ app.on("will-quit", () => {
 })
 
 export function mlxDownload(action: "status" | "start" | "cancel", model?: string): Download | null {
-  if (app.isPackaged || process.env.QCODE_DESKTOP_DEV !== "1") return null
+  if (process.platform !== "darwin" || !QCODE_DESKTOP) return null
   if (action === "cancel" && download?.model === model) downloadController?.abort()
   if (action !== "start" || downloadController || !model || !mlxRepository.test(model)) return download
 
@@ -52,7 +53,7 @@ export function mlxDownload(action: "status" | "start" | "cancel", model?: strin
 }
 
 export async function searchMLX(query: string, signal: AbortSignal) {
-  if (app.isPackaged || process.env.QCODE_DESKTOP_DEV !== "1") return null
+  if (process.platform !== "darwin" || !QCODE_DESKTOP) return null
 
   return listMLXModels(query.trim().slice(0, 200), AbortSignal.any([signal, AbortSignal.timeout(15000)])).catch(
     () => null,
@@ -60,13 +61,7 @@ export async function searchMLX(query: string, signal: AbortSignal) {
 }
 
 export async function startMLX(model: string, signal: AbortSignal) {
-  if (
-    app.isPackaged ||
-    process.env.QCODE_DESKTOP_DEV !== "1" ||
-    process.platform !== "darwin" ||
-    process.arch !== "arm64"
-  )
-    return "unsupported"
+  if (!QCODE_DESKTOP || process.platform !== "darwin" || process.arch !== "arm64") return "unsupported"
   if (!mlxRepository.test(model)) return "failed"
   if (starting) return "busy"
   if (active?.model === model && !active.process.killed) return "ready"

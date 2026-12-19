@@ -31,8 +31,11 @@ import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
 import type { Content } from "@opencode/schema/tool"
 import { Cause, Context, Effect, Layer, Result, Stream } from "effect"
-import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { KV } from "../kv.js"
+import { SessionStore } from "./store.js"
+import { QcodePolicy } from "../qcode/policy.js"
 import { App } from "../app.js"
 import { Instructions } from "../instructions/index.js"
 import { Permission } from "../permission.js"
@@ -268,6 +271,8 @@ export const layer = Layer.effect(
     const hooks = yield* PluginHooks.Service
     const transport = yield* SessionModelTransport.Service
     const app = yield* App.Service
+    const kv = yield* KV.Service
+    const store = yield* SessionStore.Service
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
@@ -366,6 +371,23 @@ export const layer = Layer.effect(
         model: route === base.model.route ? base.model : LanguageModel.update(base.model, { route }),
         headers: Object.keys(modelHook.headers).length === 0 ? undefined : modelHook.headers,
       }
+      const { policy } = yield* QcodePolicy.effective(kv, store, session)
+      const guarded = policy.localOnly || policy.spendLimit !== null
+      const guard: NonNullable<StreamOptions["http"]> = (req, handler) =>
+        Effect.gen(function* () {
+          const message = yield* QcodePolicy.blocked(kv, store, session, req.url)
+          if (!message)
+            return yield* policy.localOnly
+              ? handler(req).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }))
+              : handler(req)
+          return HttpClientResponse.fromWeb(
+            req,
+            new Response(JSON.stringify({ error: { message, type: "invalid_request_error" } }), {
+              status: 400,
+              headers: { "content-type": "application/json" },
+            }),
+          )
+        })
       const hasHttpHooks =
         (yield* hooks.has("session", "http.request", model.ref.providerID)) ||
         (yield* hooks.has("session", "http.response", model.ref.providerID))
@@ -386,7 +408,7 @@ export const layer = Layer.effect(
                         before.request.headers.get("content-type") ?? undefined,
                       )
                     : HttpClientRequest.fromWeb(before.request)
-              const res = yield* handler(sent)
+              const res = yield* guarded ? guard(sent, handler) : handler(sent)
               const after = yield* hooks.trigger("session", "http.response", {
                 ...scope,
                 request: before.request,
@@ -397,11 +419,13 @@ export const layer = Layer.effect(
               })
               return HttpClientResponse.fromWeb(sent, after.response)
             })
-        : undefined
+        : guarded
+          ? guard
+          : undefined
       // HTTP hooks wrap every HTTP request, including the WebSocket fallback path. The route decides
       // which transport actually carries the request, so both hook families are always offered.
       const webSocket =
-        input.webSocket === "session" && model.transport === "websocket"
+        !guarded && input.webSocket === "session" && model.transport === "websocket"
           ? transport.bind(
               session.id,
               {
@@ -470,5 +494,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, KV.node, SessionStore.node],
 })

@@ -17,6 +17,8 @@ const stats: SessionStatsInfo = {
   steps: 6,
   tokens: { input: 10_000, output: 2_000, reasoning: 1_000, cache: { read: 5_000, write: 500 } },
   cost: 12.34,
+  estimatedCost: 15.67,
+  unpricedTokens: 0,
   tools,
   activeDays: 2,
   streak: 2,
@@ -46,6 +48,7 @@ describe("stats rendering", () => {
     expect(output).toContain("80.0% tool success · 2 active days · best streak 2 days")
     expect(output).not.toContain("private_tool")
     expect(output).not.toContain("$12.34")
+    expect(output).toContain("Estimated API cost $15.67")
   })
 
   test("renders shared intensity levels and partial month labels", () => {

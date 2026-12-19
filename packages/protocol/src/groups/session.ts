@@ -172,6 +172,9 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
             description: "End of the range in Unix milliseconds, exclusive. Defaults to now.",
           }),
           project: Project.ID.pipe(Schema.optional),
+          session: Session.ID.pipe(Schema.optional).annotateKey({
+            description: "Filter usage to a single session.",
+          }),
           timezone: Schema.String.pipe(Schema.optional).annotateKey({
             description: "IANA time zone used to group activity by day. Defaults to UTC.",
           }),

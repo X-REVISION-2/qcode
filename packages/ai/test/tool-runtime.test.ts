@@ -238,7 +238,8 @@ describe("LLMClient tools", () => {
           name: "missing",
           result: {
             type: "error",
-            value: 'No tool named "missing" is currently available. Please use a tool from the available tool list.',
+            value:
+              'No tool named "missing" is currently available, and this request offers no tools. Answer with text only.',
           },
           providerMetadata,
         }),
@@ -725,7 +726,8 @@ describe("LLMClient tools", () => {
         name: "missing_tool",
         result: {
           type: "error",
-          value: 'No tool named "missing_tool" is currently available. Please use a tool from the available tool list.',
+          value:
+            'No tool named "missing_tool" is currently available. Available tools: get_weather. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
         },
       })
     }),

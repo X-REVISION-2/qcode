@@ -2,7 +2,7 @@ import { app } from "electron"
 import type { Endpoint } from "@opencode/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
-import { CHANNEL } from "../constants"
+import { CHANNEL, QCODE_RELEASE } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { ApplicationLifecycle } from "../lifecycle"
 import { endsApp } from "../lifecycle/machine"
@@ -134,7 +134,7 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
   const path = yield* Path.Path
   const desktopCli = yield* DesktopCli.Service
   const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
-  const isolated = !app.isPackaged && !reuse && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
+  const isolated = QCODE_RELEASE || (!app.isPackaged && !reuse && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1")
   const cli = yield* desktopCli.resolve
   const version = reuse ? undefined : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
 
@@ -147,6 +147,8 @@ const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: Backgrou
 })
 
 function serviceFile(path: Path.Path, reuse: boolean) {
+  // The bundled qcode CLI uses the local channel's registration filename.
+  if (QCODE_RELEASE) return path.join(app.getPath("userData"), "opencode", "service-local.json")
   if (reuse) return process.env.OPENCODE_DESKTOP_REUSE_SERVICE_FILE || undefined
 
   return process.env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"

@@ -11,12 +11,12 @@ import { audible, muted, setMuted, unlockAudio } from "./sound"
 export function SoundToggle() {
   const i18n = useI18n()
   return (
-    <div data-component="arcade-sound" role="group" aria-label={i18n.t("site.arcade.sound")}>
+    <div data-component="arcade-sound" role="group" aria-label={"Sound"}>
       <button
         type="button"
-        aria-label={i18n.t("site.arcade.sound")}
+        aria-label={"Sound"}
         aria-pressed={audible() ? "true" : "false"}
-        data-tip={audible() ? i18n.t("site.arcade.mute") : i18n.t("site.arcade.unmute")}
+        data-tip={audible() ? "Mute" : "Unmute"}
         onClick={() => {
           if (audible()) setMuted(true)
           else if (muted()) setMuted(false)

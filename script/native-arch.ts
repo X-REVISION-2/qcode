@@ -4,6 +4,7 @@ type Image = {
   readonly offset: number
   readonly format: "PE" | "ELF" | "Mach-O"
   readonly arches: readonly string[]
+  readonly minimumMacOS?: number
   // A universal Mach-O ends after its last slice; the thin slices inside it are not separate images.
   readonly end?: number
 }
@@ -29,9 +30,14 @@ export namespace NativeArch {
    * wrong-architecture library loads only on the machine that needs it, so it ships unnoticed: 2.0.27's ARM64
    * Windows CLI embedded an x64 rust_pty.dll and could not open a terminal.
    */
-  export async function verify(file: string, arch: "x64" | "arm64") {
+  export async function verify(file: string, arch: "x64" | "arm64", maximumMacOSDeploymentTarget?: number) {
     const found = images(await readFile(file))
     if (found[0]?.offset !== 0) throw new Error(`${file} is not a native executable or library`)
+    if (maximumMacOSDeploymentTarget !== undefined) {
+      const incompatible = found.find((image) => (image.minimumMacOS ?? 0) > maximumMacOSDeploymentTarget * 65536)
+      if (incompatible?.minimumMacOS)
+        throw new Error(`${file} contains a Mach-O at byte ${incompatible.offset} requiring macOS ${incompatible.minimumMacOS >>> 16}.${(incompatible.minimumMacOS >>> 8) & 0xff}, above the macOS ${maximumMacOSDeploymentTarget}.0 minimum`)
+    }
     const wrong = found.filter((image) => !image.arches.includes(arch))
     if (wrong.length === 0) return
     throw new Error(
@@ -82,7 +88,24 @@ function macho(bytes: Buffer, offset: number): Image | undefined {
   if (offset + 8 > bytes.length) return
   const arch = MACHO_CPUS[bytes.readUInt32LE(offset + 4)]
   if (!arch) return
-  return { offset, format: "Mach-O", arches: [arch] }
+  return { offset, format: "Mach-O", arches: [arch], minimumMacOS: machoMinimumMacOS(bytes, offset) }
+}
+
+function machoMinimumMacOS(bytes: Buffer, offset: number) {
+  const commands = offset + 32
+  if (commands > bytes.length) return
+  const end = commands + bytes.readUInt32LE(offset + 20)
+  if (end > bytes.length) return
+
+  for (let cursor = commands; cursor + 8 <= end;) {
+    const type = bytes.readUInt32LE(cursor)
+    const size = bytes.readUInt32LE(cursor + 4)
+    if (size < 8 || cursor + size > end) return
+    // LC_BUILD_VERSION for PLATFORM_MACOS, or the legacy LC_VERSION_MIN_MACOSX.
+    if (type === 0x32 && size >= 24 && bytes.readUInt32LE(cursor + 8) === 1) return bytes.readUInt32LE(cursor + 12)
+    if (type === 0x24 && size >= 16) return bytes.readUInt32LE(cursor + 8)
+    cursor += size
+  }
 }
 
 function fat(bytes: Buffer, offset: number): Image | undefined {

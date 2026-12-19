@@ -12,6 +12,7 @@ import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { RGBA, TextBuffer, TextBufferView } from "@opentui/core"
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { OneCellSpinner } from "../component/one-cell-spinner"
+import { DemoStrip } from "../component/demo-strip"
 import { WORK_SPINNERS, SEED_LAUNCH, SEED_MONO } from "../ui/one-cell-motion"
 import { entrySplashLayout } from "./splash"
 import {
@@ -80,6 +81,7 @@ const EMPTY_BORDER = {
 }
 
 type RunFooterViewProps = {
+  demo?: boolean
   directory: () => string
   findFiles: (query: string) => Promise<string[]>
   agents: () => RunAgent[]
@@ -701,6 +703,9 @@ export function RunFooterView(props: RunFooterViewProps) {
             </text>
           </box>
         )}
+      </Show>
+      <Show when={props.demo}>
+        <DemoStrip />
       </Show>
       <Show when={panel() || inspecting()}>
         <box width="100%" height={1} flexShrink={0} backgroundColor="transparent" />

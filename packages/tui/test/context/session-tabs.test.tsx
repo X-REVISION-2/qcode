@@ -440,6 +440,7 @@ test("marks unread failed sessions with error styling", async () => {
   })
   try {
     await wait(() => setup.tabs.status("second").unread === "error")
+    expect(setup.tabs.status("second").outcome).toBe("failed")
     expect(setup.tabs.status("first").unread).toBe("activity")
   } finally {
     await setup.destroy()

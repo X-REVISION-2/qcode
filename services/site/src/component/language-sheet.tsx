@@ -33,7 +33,7 @@ export function LanguageSheet() {
   })
 
   return (
-    <Sheet name="language" label={i18n.t("nav.language")} control={(control) => (active = own = control)}>
+    <Sheet name="language" label={"Language"} control={(control) => (active = own = control)}>
       <ul>
         <For each={language.locales}>
           {(locale) => (

@@ -23,6 +23,8 @@ import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
+import { SessionActivitySidebar } from "./activity-sidebar"
+import { createMediaQuery } from "@solid-primitives/media"
 import { createWebLinks, PluginLinks } from "@/runtime/plugin/render"
 import { createPanelSidebar, createRegion, MobilePanel } from "@/runtime/plugin/panels"
 import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
@@ -83,6 +85,8 @@ function SessionScreenContent(props: {
   const settings = useSettings()
   const server = useServer()
   const isDesktop = session.isDesktop
+  const activitySidebarFits = createMediaQuery("(min-width: 1024px)")
+  const activityAndReviewFit = createMediaQuery("(min-width: 1500px)")
   const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
 
@@ -150,6 +154,9 @@ function SessionScreenContent(props: {
   })
 
   const sideVisible = createMemo(() => isDesktop() && screen.side.open())
+  const activitySidebarVisible = createMemo(
+    () => activitySidebarFits() && !!session.identity.sessionID() && (!sideVisible() || activityAndReviewFit()),
+  )
 
   const location = {
     directory: () => session.data.info()?.location.directory,
@@ -478,143 +485,151 @@ function SessionScreenContent(props: {
 
   return (
     <>
-      <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-        <div ref={screen.panel.ref} data-pane-row class="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2">
-          <div
-            ref={chat}
-            class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
-            data-slot="session-chat-panel"
-            data-scrollbar-hidden={store.timelineScrollbarHidden}
-            onPointerMove={revealTimelineScrollbar}
-            onPointerDown={revealTimelineScrollbar}
-            on:wheel={{ passive: true, handleEvent: revealTimelineScrollbar }}
-            onKeyDown={revealTimelineScrollbar}
-          >
-            <Show when={!!session.identity.params.id}>
-              <SessionPanelFrame raised>
-                <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
-              </SessionPanelFrame>
-            </Show>
-            <Show when={windowDragEnabled(platform)}>
-              <SessionHeaderDrag pane={chat} gap={headerGap()} />
-            </Show>
-
-            {/* Hidden rather than unmounted: removing it makes the transcript frame the last child, and structural
-                selectors in the transcript then restyle every element in it as the side panel starts to close. */}
-            <div classList={{ hidden: !screen.panel.resizable() }} onPointerDown={(event) => screen.size.start(event)}>
-              <ResizeHandle
-                class="-end-1"
-                direction="horizontal"
-                size={screen.panel.resizedWidth()}
-                min={SESSION_PANEL_WIDTH_MIN}
-                max={screen.panel.max()}
-                onResize={(width) => {
-                  screen.size.touch()
-                  screen.panel.resize(width)
-                }}
-                onDraggingChange={setPanelResizing}
-              />
-            </div>
-          </div>
-
-          <Show when={sideMotion.mounted()}>
+      <div
+        class="flex flex-1 min-h-0 min-w-0 gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]"
+        style={{ "--session-activity-inset": activitySidebarVisible() ? "232px" : "0px" }}
+      >
+        <div class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
+          <div ref={screen.panel.ref} data-pane-row class="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2">
             <div
-              ref={sidePresence}
-              data-slot="session-side-panel-presence"
-              class={`z-0 min-w-0 h-full overflow-visible ${
-                !sideMotion.present()
-                  ? // Out of the row, so a closed panel takes no space or gap.
-                    "absolute inset-y-0 end-0 w-0 [content-visibility:hidden]"
-                  : "relative flex-1"
-              }`}
+              ref={chat}
+              class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
+              data-slot="session-chat-panel"
+              data-scrollbar-hidden={store.timelineScrollbarHidden}
+              onPointerMove={revealTimelineScrollbar}
+              onPointerDown={revealTimelineScrollbar}
+              on:wheel={{ passive: true, handleEvent: revealTimelineScrollbar }}
+              onKeyDown={revealTimelineScrollbar}
             >
+              <Show when={!!session.identity.params.id}>
+                <SessionPanelFrame raised>
+                  <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
+                </SessionPanelFrame>
+              </Show>
+              <Show when={windowDragEnabled(platform)}>
+                <SessionHeaderDrag pane={chat} gap={headerGap()} />
+              </Show>
+
+              {/* Hidden rather than unmounted: removing it makes the transcript frame the last child, and structural
+                  selectors in the transcript then restyle every element in it as the side panel starts to close. */}
+              <div classList={{ hidden: !screen.panel.resizable() }} onPointerDown={(event) => screen.size.start(event)}>
+                <ResizeHandle
+                  class="-end-1"
+                  direction="horizontal"
+                  size={screen.panel.resizedWidth()}
+                  min={SESSION_PANEL_WIDTH_MIN}
+                  max={screen.panel.max()}
+                  onResize={(width) => {
+                    screen.size.touch()
+                    screen.panel.resize(width)
+                  }}
+                  onDraggingChange={setPanelResizing}
+                />
+              </div>
+            </div>
+
+            <Show when={sideMotion.mounted()}>
               <div
-                ref={sideContent}
-                data-slot="session-side-panel-content"
-                class="absolute inset-y-0 start-0 size-full [contain:layout_style] will-change-[opacity]"
+                ref={sidePresence}
+                data-slot="session-side-panel-presence"
+                class={`z-0 min-w-0 h-full overflow-visible ${
+                  !sideMotion.present()
+                    ? // Out of the row, so a closed panel takes no space or gap.
+                      "absolute inset-y-0 end-0 w-0 [content-visibility:hidden]"
+                    : "relative flex-1"
+                }`}
               >
-                <div data-slot="session-side-region" class="absolute inset-0 min-h-0 overflow-visible">
-                  <div data-slot="session-side-region-presence" class="absolute inset-0">
-                    <SideRegion
-                      screen={props.screen}
-                      view={props.view()}
-                      region={region}
-                      sidebar={sidebar}
-                      present={sideMotion.present()}
-                      size={screen.size}
-                      contentWidth={screen.side.contentWidth}
-                      drag={drag}
-                      toggle={
-                        <div
-                          data-slot="session-review-panel-toggle"
-                          classList={{ invisible: !toggleInPanel() }}
-                          onPointerDown={hideTimelineScrollbar}
-                          onClick={hideTimelineScrollbar}
-                        >
-                          <SessionReviewToggle onToggle={region.toggle} />
-                        </div>
-                      }
-                    />
+                <div
+                  ref={sideContent}
+                  data-slot="session-side-panel-content"
+                  class="absolute inset-y-0 start-0 size-full [contain:layout_style] will-change-[opacity]"
+                >
+                  <div data-slot="session-side-region" class="absolute inset-0 min-h-0 overflow-visible">
+                    <div data-slot="session-side-region-presence" class="absolute inset-0">
+                      <SideRegion
+                        screen={props.screen}
+                        view={props.view()}
+                        region={region}
+                        sidebar={sidebar}
+                        present={sideMotion.present()}
+                        size={screen.size}
+                        contentWidth={screen.side.contentWidth}
+                        drag={drag}
+                        toggle={
+                          <div
+                            data-slot="session-review-panel-toggle"
+                            classList={{ invisible: !toggleInPanel() }}
+                            onPointerDown={hideTimelineScrollbar}
+                            onClick={hideTimelineScrollbar}
+                          >
+                            <SessionReviewToggle onToggle={region.toggle} />
+                          </div>
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
+            </Show>
+          </div>
+
+          {/* Hidden rather than unmounted while the user hides it, so its terminals keep their screens. */}
+          <Show when={isDesktop() && !!session.identity.params.id && bottomTabs()}>
+            <div
+              data-slot="session-bottom-pane"
+              class="relative shrink-0 min-h-0"
+              classList={{ hidden: !bottomOpen() }}
+              style={{ height: `${session.layout.view().bottom.height()}px` }}
+            >
+              <div onPointerDown={(event) => screen.size.start(event)}>
+                <ResizeHandle
+                  class="-top-1"
+                  direction="vertical"
+                  edge="start"
+                  size={session.layout.view().bottom.height()}
+                  min={BOTTOM_PANE_HEIGHT_MIN}
+                  max={typeof window === "undefined" ? 600 : Math.round(window.innerHeight * 0.7)}
+                  onResize={(height) => {
+                    screen.size.touch()
+                    session.layout.view().bottom.resize(height)
+                  }}
+                  onDraggingChange={setPanelResizing}
+                />
+              </div>
+              <section
+                id="bottom-panel"
+                aria-label={language.t("session.panel.bottom")}
+                inert={!bottomOpen() || undefined}
+                class="size-full min-w-0 flex flex-col overflow-hidden bg-v2-background-bg-base rounded-[10px] shadow-[var(--v2-elevation-raised)]"
+              >
+                <PaneTabs
+                  pane={region.pane("bottom")}
+                  region={region}
+                  view={props.view()}
+                  screen={props.screen}
+                  sidebar={sidebar}
+                  shown={bottomOpen}
+                  present={bottomOpen}
+                  animate={() => !screen.size.active()}
+                  drag={drag}
+                  end={
+                    <Tooltip value={language.t("session.panel.bottom.hide")} placement="bottom">
+                      <IconButton
+                        icon={<Icon name="chevron-down" />}
+                        variant="ghost-muted"
+                        size="large"
+                        aria-label={language.t("session.panel.bottom.hide")}
+                        onClick={() => session.layout.view().bottom.setOpened(false)}
+                      />
+                    </Tooltip>
+                  }
+                />
+              </section>
             </div>
           </Show>
         </div>
-
-        {/* Hidden rather than unmounted while the user hides it, so its terminals keep their screens. */}
-        <Show when={isDesktop() && !!session.identity.params.id && bottomTabs()}>
-          <div
-            data-slot="session-bottom-pane"
-            class="relative shrink-0 min-h-0"
-            classList={{ hidden: !bottomOpen() }}
-            style={{ height: `${session.layout.view().bottom.height()}px` }}
-          >
-            <div onPointerDown={(event) => screen.size.start(event)}>
-              <ResizeHandle
-                class="-top-1"
-                direction="vertical"
-                edge="start"
-                size={session.layout.view().bottom.height()}
-                min={BOTTOM_PANE_HEIGHT_MIN}
-                max={typeof window === "undefined" ? 600 : Math.round(window.innerHeight * 0.7)}
-                onResize={(height) => {
-                  screen.size.touch()
-                  session.layout.view().bottom.resize(height)
-                }}
-                onDraggingChange={setPanelResizing}
-              />
-            </div>
-            <section
-              id="bottom-panel"
-              aria-label={language.t("session.panel.bottom")}
-              inert={!bottomOpen() || undefined}
-              class="size-full min-w-0 flex flex-col overflow-hidden bg-v2-background-bg-base rounded-[10px] shadow-[var(--v2-elevation-raised)]"
-            >
-              <PaneTabs
-                pane={region.pane("bottom")}
-                region={region}
-                view={props.view()}
-                screen={props.screen}
-                sidebar={sidebar}
-                shown={bottomOpen}
-                present={bottomOpen}
-                animate={() => !screen.size.active()}
-                drag={drag}
-                end={
-                  <Tooltip value={language.t("session.panel.bottom.hide")} placement="bottom">
-                    <IconButton
-                      icon={<Icon name="chevron-down" />}
-                      variant="ghost-muted"
-                      size="large"
-                      aria-label={language.t("session.panel.bottom.hide")}
-                      onClick={() => session.layout.view().bottom.setOpened(false)}
-                    />
-                  </Tooltip>
-                }
-              />
-            </section>
-          </div>
+        <Show when={activitySidebarVisible()}>
+          <SessionActivitySidebar session={session} />
         </Show>
       </div>
       <drag.Layer />

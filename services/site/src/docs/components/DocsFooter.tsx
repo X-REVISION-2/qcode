@@ -4,22 +4,28 @@ import { siteLinks } from "~/component/site/links"
 import { Wordmark } from "~/component/site/marks"
 import { AgentIcon, Bracket, ThemeCycle } from "~/component/site/site-controls"
 import { useI18n } from "~/context/i18n"
+import { route, type Locale } from "~/lib/language"
+import type { DocsSet } from "../config"
 import type { V1Locale } from "../lib/v1-navigation"
 
 /**
  * The site's footer as its list layout renders by default (site.tsx): the secondary links and the
  * status, the theme switch with the page's Markdown, the copyright and the wordmark. The latest docs
- * are English; the V1 docs' pages pick their language in a select beside the theme switch. client.ts
- * fills in the status and drives the theme switch and the select.
+ * pick their language where the site does, in the secondary links; the V1 docs' pages have a select
+ * beside the theme switch instead. client.ts fills in the status and drives the theme switch, the
+ * select and the picker.
  */
 export function DocsFooter(props: {
+  set: DocsSet
+  slug: string
+  locale: Locale
   markdown?: string
   languages?: (V1Locale & { href: string })[]
   current?: V1Locale
 }) {
   const i18n = useI18n()
   // Settings › Footer links "community" (the default): no X, and Discord as "Community".
-  const links = siteLinks(i18n.t, (path) => path).secondary.flatMap((item) =>
+  const links = siteLinks(i18n.t, (path) => route(props.locale, path)).secondary.flatMap((item) =>
     "social" in item
       ? []
       : "community" in item
@@ -29,7 +35,7 @@ export function DocsFooter(props: {
   return (
     <footer data-component="site-footer" data-layout="list" data-section="footer">
       <div data-slot="secondary">
-        <nav data-component="secondary-nav" aria-label={i18n.t("site.landmark.secondary")}>
+        <nav data-component="secondary-nav" aria-label={"Secondary"}>
           <ul>
             <For each={links}>
               {(item) => (
@@ -52,18 +58,18 @@ export function DocsFooter(props: {
                 rel="noopener"
                 data-component="status"
                 data-state="unknown"
-                title={i18n.t("site.status.unknownHeadline")}
+                title={"Status unavailable"}
               >
                 <span data-slot="bars" aria-hidden="true">
                   <For each={[0, 1, 2, 3, 4, 5]}>{() => <span data-state="unknown" />}</For>
                 </span>
                 <span data-slot="status-label">
                   <span data-slot="sr-only">
-                    {i18n.t("site.status.prefix")}
-                    {i18n.t("site.status.unknownHeadline")}
+                    {"Status: "}
+                    {"Status unavailable"}
                   </span>
                   <span data-slot="status-text" aria-hidden="true">
-                    {i18n.t("site.footer.status")}
+                    {"Status"}
                   </span>
                 </span>
                 <ExternalArrow />
@@ -77,34 +83,18 @@ export function DocsFooter(props: {
             data-component="theme-toggle"
             data-variant="cycle"
             role="group"
-            aria-label={i18n.t("site.theme.andView")}
+            aria-label={"Theme and view"}
           >
             <ThemeCycle theme="system" onChange={() => undefined} />
             <Show when={props.markdown}>
               {(href) => (
-                <a href={href()} aria-label={i18n.t("site.view.markdown")} data-funnel="markdown-view:on">
+                <a href={href()} aria-label={"View this page as Markdown"} data-funnel="markdown-view:on">
                   <AgentIcon />
                 </a>
               )}
             </Show>
           </div>
-          <Show when={props.languages}>
-            {(languages) => (
-              <select data-docs-lang aria-label={i18n.t("nav.language")}>
-                <For each={languages()}>
-                  {(language) => (
-                    <option
-                      value={language.href}
-                      lang={language.lang ?? (language.path || "en")}
-                      selected={language.path === props.current?.path}
-                    >
-                      {language.label}
-                    </option>
-                  )}
-                </For>
-              </select>
-            )}
-          </Show>
+
         </div>
         <span data-slot="copyright">
           <bdi dir="ltr">

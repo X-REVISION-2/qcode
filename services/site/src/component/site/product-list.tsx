@@ -26,10 +26,10 @@ export type ProductListItem = {
  */
 export function ProductList(props: { items: readonly ProductListItem[] }) {
   const i18n = useI18n()
-  const action = (item: ProductListItem) => item.action ?? i18n.t("common.learnMore")
+  const action = (item: ProductListItem) => item.action ?? "Learn more"
   // The button's name says what it's about: "Learn more about Hex".
   const name = (item: ProductListItem) =>
-    item.action ? `${item.action} ${item.name}` : i18n.t("site.action.learnMoreAbout", { name: item.name })
+    item.action ? `${item.action} ${item.name}` : `Learn more about ${String((item.name) ?? "{{name}}")}`
   return (
     <ul data-component="product-list">
       <For each={props.items}>
@@ -96,7 +96,7 @@ export function MoreFromAnomaly(props: { slot: string; exclude?: string }) {
   const appCopy = useArea("apps", appsSource)
   return (
     <section data-component="block" data-slot={props.slot}>
-      <SectionHeading id="more-from-anomaly" title={i18n.t("site.moreFromAnomaly")} label />
+      <SectionHeading id="more-from-anomaly" title={"More from Anomaly"} label />
       <div data-slot="body">
         <ProductList
           items={anomalyProducts

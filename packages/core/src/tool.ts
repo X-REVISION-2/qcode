@@ -6,6 +6,7 @@ import { ToolDefinition, type ToolCall } from "@opencode/ai/effect"
 import type { CodeMode } from "@opencode/codemode"
 import { Tool } from "@opencode/schema/tool"
 import { isRecord } from "@opencode/util/record"
+import { unavailableToolMessage } from "@opencode/util/tool-name"
 import { Context, Effect, Layer, Ref, Result, Schema, SchemaIssue, Types } from "effect"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import type { Agent } from "./agent.js"
@@ -420,7 +421,13 @@ const layer = Layer.effect(
               const tool = direct.get(name)
               if (tool) return yield* executeTool(tool, name, event.input, context)
               return yield* new Tool.Error({
-                message: `No tool named "${name}" is currently available. Please use a tool from the available tool list.`,
+                // The request's own names, so a model that lost track can pick one and carry on.
+                message: unavailableToolMessage(
+                  name,
+                  input.definitions
+                    ? Array.from(input.definitions.keys())
+                    : [...direct.keys(), ...(codemode ? [codemode.tool.name] : [])],
+                ),
               })
             }),
           }

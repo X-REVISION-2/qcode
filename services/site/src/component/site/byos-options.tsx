@@ -1,6 +1,7 @@
 import "./byos-options.css"
 import { For, Show } from "solid-js"
 import { useI18n } from "~/context/i18n"
+import { useLanguage } from "~/context/language"
 import { rich } from "~/i18n/rich"
 import { byos } from "~/lib/byos"
 import { byosOptions } from "~/lib/byos-options"
@@ -24,11 +25,12 @@ const providers = marks.filter((provider) => !shown.has(provider.id))
 
 /** Each option's lead, in place of the section's own (inside its lead paragraph). */
 export function ByosOptionLeads() {
+  const language = useLanguage()
   const link = (text: string) => (
     <Rich
       value={linkPhrases(
         text,
-        byos.planLinks.map((phrase) => ({ text: phrase, href: byos.plansHref })),
+        byos.planLinks.map((phrase) => ({ text: phrase, href: language.consoleRoute(byos.plansHref) })),
       )}
     />
   )
@@ -43,6 +45,7 @@ export function ByosOptionLeads() {
 
 export function ByosOptions() {
   const i18n = useI18n()
+  const language = useLanguage()
   const providersLink = docsUrl("/providers/")
   return (
     <div data-slot="options">
@@ -100,7 +103,7 @@ export function ByosOptions() {
               <For each={byosOptions.opencode}>
                 {(item) => (
                   <li>
-                    <a href={item.href}>{item.name}</a>
+                    <a href={language.consoleRoute(item.href)}>{item.name}</a>
                   </li>
                 )}
               </For>
@@ -112,7 +115,7 @@ export function ByosOptions() {
       {/* B: every provider's mark in the tools grid's ruled cells, in whole rows of six or four (a
           multiple of 12), then the count. */}
       <div data-option="B wall">
-        <ul aria-label={i18n.t("home.providers.aria")}>
+        <ul aria-label={"Model providers"}>
           <For each={marks.slice(0, marks.length - (marks.length % 12))}>
             {(provider) => (
               <li data-tip={provider.name}>
@@ -123,7 +126,7 @@ export function ByosOptions() {
         </ul>
         <p>
           <Rich
-            value={rich(i18n.t("home.providers.grid"), {
+            value={rich("200+ providers through [models.dev](modelsdev), and local models. [Connect a provider](providers)", {
               modelsdev: "https://models.dev",
               providers: providersLink,
             })}
@@ -132,7 +135,7 @@ export function ByosOptions() {
       </div>
 
       {/* C: the names as one wrapping run, the subscriptions in ink, each with its mark. */}
-      <ul data-option="C names" aria-label={i18n.t("home.providers.aria")}>
+      <ul data-option="C names" aria-label={"Model providers"}>
         <For each={byosOptions.subscriptions}>
           {(item) => (
             <li data-kind="subscription">

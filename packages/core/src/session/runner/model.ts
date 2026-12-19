@@ -7,6 +7,9 @@ import { Provider } from "@opencode/schema/provider"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { Agent } from "../../agent.js"
+import { KV } from "../../kv.js"
+import { QcodePolicy } from "../../qcode/policy.js"
+import { SessionStore } from "../store.js"
 import { ModelResolver } from "../../model-resolver.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { SessionSchema } from "../schema.js"
@@ -32,7 +35,10 @@ export class ModelUnavailableError extends Schema.TaggedError<ModelUnavailableEr
     return `Model unavailable: ${this.providerID}/${this.modelID}`
   }
 }
-export type Error = ModelNotSelectedError | ModelUnavailableError | ModelResolver.Error
+export class PolicyDeniedError extends Schema.TaggedError<PolicyDeniedError>()("SessionRunnerModel.PolicyDeniedError", {
+  message: Schema.String,
+}) {}
+export type Error = ModelNotSelectedError | ModelUnavailableError | PolicyDeniedError | ModelResolver.Error
 export type Resolved = ModelResolver.Resolved
 
 export interface Interface {
@@ -84,6 +90,8 @@ const layer = Layer.effect(
     const resolver = yield* ModelResolver.Service
     const agents = yield* Agent.Service
     const hooks = yield* PluginHooks.Service
+    const kv = yield* KV.Service
+    const store = yield* SessionStore.Service
     // Location plugins populate and filter the catalog asynchronously during layer startup.
     const select = Effect.fn("SessionRunnerModel.select")(function* (
       session: SessionSchema.Info,
@@ -120,12 +128,17 @@ const layer = Layer.effect(
           kind: request.kind,
           model: ref,
         })).model
-        if (model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant)
-          return yield* resolver.resolveModel(selected.info, selected.variant)
         // Same provider only: the model may be hidden from the picker, and its credentials and hooks stay the selection's.
-        const resolved = model.providerID === ref.providerID ? yield* resolver.resolve(model) : undefined
-        if (resolved) return resolved
-        return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
+        const resolved =
+          model.providerID === ref.providerID && model.id === ref.id && model.variant === ref.variant
+            ? yield* resolver.resolveModel(selected.info, selected.variant)
+            : model.providerID === ref.providerID
+              ? yield* resolver.resolve(model)
+              : undefined
+        if (!resolved) return yield* new ModelUnavailableError({ providerID: model.providerID, modelID: model.id })
+        const blocked = yield* QcodePolicy.blocked(kv, store, session, resolved.model.route.endpoint.baseURL)
+        if (blocked) return yield* new PolicyDeniedError({ message: blocked })
+        return resolved
       }),
     })
   }),
@@ -134,5 +147,5 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Agent.node, PluginHooks.node],
+  deps: [ModelResolver.node, Agent.node, PluginHooks.node, KV.node, SessionStore.node],
 })

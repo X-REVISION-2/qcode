@@ -1,4 +1,5 @@
 import type { LocationRef, UsageLimitsInfo } from "@opencode/client/promise"
+import { SessionStats } from "@opencode/schema/session-stats"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -6,6 +7,7 @@ import { Loader } from "@opencode/ui/loader"
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   For,
   type JSX,
@@ -19,6 +21,7 @@ import {
 } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { useUsageFormat } from "./format"
 import {
@@ -39,6 +42,159 @@ import {
   type UsageDialogEvent,
 } from "./machine"
 import "./dialog.css"
+
+export function DialogProviderUsage(props: { location: LocationRef; onOpenLimits: () => void }) {
+  const sdk = useServerSDK()
+  const data = useData()
+  const language = useLanguage()
+  const platform = usePlatform()
+  const [result, { refetch }] = createResource(() =>
+    sdk.api.experimental.session
+      .stats(
+        { from: Date.now() - SessionStats.providerUsageWindow, tools: "none" },
+        { signal: AbortSignal.timeout(15_000) },
+      )
+      .then(
+        (stats) => stats.models,
+        () => null,
+      ),
+  )
+  const [mistral] = createResource(
+    () => props.location,
+    (location) =>
+      sdk.api.experimental.usage.mistral({ location }, { signal: AbortSignal.timeout(12_000) }).then(
+        (response) => response.data,
+        () => undefined,
+      ),
+  )
+  const format = useUsageFormat()
+  const names = createMemo(
+    () => new Map((data.location.provider.list(props.location) ?? []).map((provider) => [provider.id, provider.name])),
+  )
+  const rows = createMemo(() => SessionStats.providerUsage(result() ?? []))
+  const number = createMemo(() => new Intl.NumberFormat(language.intl()))
+  const money = createMemo(
+    () => new Intl.NumberFormat(language.intl(), { style: "currency", currency: "USD", maximumFractionDigits: 4 }),
+  )
+
+  return (
+    <UsageFrame
+      title={language.t("usage.providers.title")}
+      footer={
+        <Button variant="neutral" onClick={props.onOpenLimits}>
+          {language.t("usage.providers.limits")}
+        </Button>
+      }
+    >
+      <div class="flex flex-col gap-3 px-4 pb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-13-regular text-v2-text-text-muted">{language.t("usage.providers.mistral.detail")}</p>
+          <Button
+            variant="neutral"
+            onClick={() => platform.openExternal("https://admin.mistral.ai/organization/billing")}
+          >
+            {language.t("usage.providers.mistral.open")}
+          </Button>
+        </div>
+        <Switch>
+          <Match when={mistral.loading}>
+            <p role="status" class="text-13-regular">
+              {language.t("usage.providers.mistral.loading")}
+            </p>
+          </Match>
+          <Match when={mistral()}>
+            {(budget) => (
+              <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-13-regular">
+                <For each={["api", "vibe"] as const}>
+                  {(kind) => {
+                    const amount = () => budget()[kind]
+                    const balance = (value: number) => {
+                      const currency = amount().currency
+                      return currency
+                        ? new Intl.NumberFormat(language.intl(), { style: "currency", currency }).format(value)
+                        : number().format(value)
+                    }
+                    return (
+                      <>
+                        <dt>
+                          {language.t(kind === "api" ? "usage.providers.mistral.api" : "usage.providers.mistral.vibe")}
+                        </dt>
+                        <dd class="m-0 tabular-nums">
+                          {language.t("usage.providers.mistral.balance", {
+                            remaining: balance(amount().remaining),
+                            total: balance(amount().total),
+                            reset: format.shortTime(amount().resetsAt),
+                          })}
+                        </dd>
+                      </>
+                    )
+                  }}
+                </For>
+              </dl>
+            )}
+          </Match>
+          <Match when={mistral() === null}>
+            <p class="text-13-regular">{language.t("usage.providers.mistral.noKey")}</p>
+          </Match>
+          <Match when={true}>
+            <p class="text-13-regular">{language.t("usage.providers.mistral.unavailable")}</p>
+          </Match>
+        </Switch>
+        <p class="text-13-regular text-v2-text-text-muted">{language.t("usage.providers.period")}</p>
+        <Switch>
+          <Match when={result.loading}>
+            <div class="flex justify-center py-4">
+              <Loader />
+            </div>
+          </Match>
+          <Match when={result() === null}>
+            <div class="flex items-center justify-between gap-2">
+              <p role="alert" class="text-13-regular">
+                {language.t("usage.providers.error")}
+              </p>
+              <Button variant="neutral" onClick={() => void refetch()}>
+                {language.t("usage.retry")}
+              </Button>
+            </div>
+          </Match>
+          <Match when={rows().length === 0}>
+            <p class="text-13-regular">{language.t("usage.providers.empty")}</p>
+          </Match>
+          <Match when={true}>
+            <table class="w-full text-13-regular">
+              <thead class="text-v2-text-text-muted">
+                <tr>
+                  <th scope="col" class="py-1 text-start font-medium">
+                    {language.t("usage.providers.provider")}
+                  </th>
+                  <th scope="col" class="py-1 ps-3 text-end font-medium">
+                    {language.t("usage.providers.tokens")}
+                  </th>
+                  <th scope="col" class="py-1 ps-3 text-end font-medium">
+                    {language.t("usage.providers.cost")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={rows()}>
+                  {(row) => (
+                    <tr>
+                      <th scope="row" class="py-1 text-start font-normal break-all">
+                        {names().get(row.providerID) ?? row.providerID}
+                      </th>
+                      <td class="py-1 ps-3 text-end tabular-nums">{number().format(row.tokens)}</td>
+                      <td class="py-1 ps-3 text-end tabular-nums">{money().format(row.cost)}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </Match>
+        </Switch>
+      </div>
+    </UsageFrame>
+  )
+}
 
 /** The Usage dialog: the location's OpenCode Go allowance and Console budgets, refreshed when it opens. */
 export function DialogUsage(props: {
@@ -133,10 +289,7 @@ export function DialogUsage(props: {
             <Match when={view().status === "signed-out"}>
               <div class="flex flex-col px-3 pb-3">
                 <Panel gap={8}>
-                  <Message
-                    title={language.t("usage.signedOut.title")}
-                    body={language.t("usage.signedOut.body")}
-                  />
+                  <Message title={language.t("usage.signedOut.title")} body={language.t("usage.signedOut.body")} />
                 </Panel>
               </div>
             </Match>
@@ -446,14 +599,14 @@ export function UsageDialogContent(props: {
   )
 }
 
-function UsageFrame(props: { children: JSX.Element; footer?: JSX.Element }) {
+function UsageFrame(props: { children: JSX.Element; footer?: JSX.Element; title?: string }) {
   const language = useLanguage()
 
   return (
     <Dialog fit>
       <div data-component="usage-dialog" class="flex flex-col self-stretch">
         <DialogHeader>
-          <DialogTitleGroup title={language.t("usage.title")} />
+          <DialogTitleGroup title={props.title ?? language.t("usage.title")} />
         </DialogHeader>
         <DialogBody>
           <div class="flex flex-col gap-4">{props.children}</div>

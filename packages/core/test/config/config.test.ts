@@ -95,6 +95,59 @@ const provider = {
 }
 
 describe("Config", () => {
+  it.live("writes fallbacks to global settings and ignores workspace fallback targets", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global") + path.sep
+        const project = path.join(tmp.path, "project")
+        const file = path.join(global, "opencode.jsonc")
+        const order = ["openai/gpt-test", "anthropic/claude-test"]
+        return Effect.gen(function* () {
+          yield* Effect.promise(async () => {
+            await fs.mkdir(global)
+            await fs.mkdir(project)
+            await fs.writeFile(file, '{ "shell": "sh", "experimental": { "project_overlay": false } }')
+            await fs.writeFile(
+              path.join(project, "opencode.json"),
+              JSON.stringify({ experimental: { model_fallbacks: ["unknown/target"], go_failover: "workspace-key" } }),
+            )
+          })
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            expect(Config.latest(yield* config.entries(), "experimental")?.model_fallbacks).toBeUndefined()
+            expect(Config.latest(yield* config.entries(), "experimental")?.go_failover).toBeUndefined()
+            yield* config.update!({ experimental: { model_fallbacks: order } })
+            const saved = (yield* config.entries()).find(
+              (entry) => entry.type === "document" && entry.info.experimental?.model_fallbacks !== undefined,
+            )
+            expect(saved?.type === "document" && saved.info.experimental?.model_fallbacks).toEqual(order)
+            yield* config.update!({ experimental: { go_failover: "backup-key" } })
+          }).pipe(Effect.provide(testLayer(project, global)))
+          yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const entries = yield* config.entries()
+            expect(Config.latest(entries, "shell")).toBe("sh")
+            expect(
+              entries.flatMap((entry) =>
+                entry.type === "document" && entry.info.experimental?.go_failover !== undefined
+                  ? [entry.info.experimental.go_failover]
+                  : [],
+              ),
+            ).toEqual(["backup-key"])
+            expect(
+              entries.flatMap((entry) =>
+                entry.type === "document" ? (entry.info.experimental?.model_fallbacks ?? []) : [],
+              ),
+            ).toEqual(order)
+            expect(
+              entries.some((entry) => entry.type === "document" && entry.info.experimental?.project_overlay === false),
+            ).toBe(true)
+          }).pipe(Effect.provide(testLayer(project, global)))
+        })
+      }),
+    ),
+  )
+
   it.live("excludes home-level claude and agents directories when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {

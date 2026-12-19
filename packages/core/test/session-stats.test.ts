@@ -46,6 +46,83 @@ const otherSessionID = Session.ID.make("ses_stats_other")
 const encodeMessage = Schema.encodeSync(SessionMessage.Info)
 
 describe("SessionStats", () => {
+  it.effect("estimates API-equivalent costs for zero-spend subscription sessions", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const at = Date.UTC(2026, 0, 2)
+      const priced = {
+        ...Model.Info.default(Provider.ID.make("openai"), Model.ID.make("gpt-demo")),
+        cost: [
+          {
+            input: Money.USDPerMillionTokens.make(2),
+            output: Money.USDPerMillionTokens.make(10),
+            cache: { read: Money.USDPerMillionTokens.make(0.5), write: Money.USDPerMillionTokens.make(3) },
+          },
+          {
+            tier: { type: "context" as const, size: 200_000 },
+            input: Money.USDPerMillionTokens.make(4),
+            output: Money.USDPerMillionTokens.make(20),
+            cache: { read: Money.USDPerMillionTokens.make(1), write: Money.USDPerMillionTokens.make(6) },
+          },
+        ],
+      }
+      yield* db
+        .insert(ProjectTable)
+        .values({
+          id: projectID,
+          worktree: AbsolutePath.make("/stats"),
+          name: "stats",
+          sandboxes: [],
+        })
+        .run()
+        .pipe(Effect.orDie)
+      yield* db
+        .insert(SessionTable)
+        .values([
+          { id: sessionID, project_id: projectID, slug: "demo", directory: "/stats", version: "test" },
+          { id: otherSessionID, project_id: projectID, slug: "other", directory: "/stats", version: "test" },
+        ])
+        .run()
+        .pipe(Effect.orDie)
+      const turn = (id: string, model: string, input: number) =>
+        SessionMessage.Assistant.make({
+          ...assistant(id, at, []),
+          model: { providerID: Provider.ID.make("openai-codex"), id: Model.ID.make(model) },
+          cost: Money.USD.zero,
+          tokens: { input, output: 10_000, reasoning: 5_000, cache: { read: 10_000, write: 5_000 } },
+        })
+      yield* db
+        .insert(SessionMessageTable)
+        .values([
+          messageRow(sessionID, 1, turn("msg_demo_small", "gpt-demo", 100_000)),
+          messageRow(sessionID, 2, turn("msg_demo_large", "gpt-demo", 250_000)),
+          messageRow(sessionID, 3, turn("msg_demo_unknown", "gpt-unknown", 1_000)),
+          messageRow(otherSessionID, 1, turn("msg_demo_other", "gpt-demo", 100_000)),
+        ])
+        .run()
+        .pipe(Effect.orDie)
+      const bus = yield* Bus.Service
+      yield* TestClock.setTime(at + 1)
+      yield* bus.publish(SessionEvent.UsageRecorded, {
+        sessionID,
+        source: "compaction",
+        model: { providerID: Provider.ID.make("openai-codex"), id: Model.ID.make("gpt-demo") },
+        cost: Money.USD.zero,
+        tokens: { input: 100_000, output: 10_000, reasoning: 5_000, cache: { read: 10_000, write: 5_000 } },
+      })
+      const range = { from: at - 1, to: at + 3_000, tools: "none" as const, catalog: [priced] }
+      const current = yield* SessionStats.get({ ...range, sessionID })
+      expect(current.cost).toBe(Money.USD.zero)
+      // Individual steps use their own context tiers and all five token categories.
+      expect(current.estimatedCost).toBeCloseTo(2.08)
+      expect(current.unpricedTokens).toBe(31_000)
+      expect(current.models.find((model) => model.model.id === "gpt-demo")?.estimatedCost).toBeCloseTo(2.08)
+      const total = yield* SessionStats.get(range)
+      expect(total.estimatedCost).toBeCloseTo(2.45)
+      expect(total.unpricedTokens).toBe(31_000)
+    }),
+  )
+
   it.effect("aggregates activity and tool reliability without reading message payloads outside the range", () =>
     Effect.gen(function* () {
       const db = (yield* Database.Service).db

@@ -1,8 +1,14 @@
 export * as SessionRunnerLLM from "./llm.js"
 
-import { Message } from "@opencode/ai/effect"
+import { Message, type LLMRequest, type ToolEntry } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
+import { KV } from "../../kv.js"
+import { QcodePolicy } from "../../qcode/policy.js"
+import { Config } from "../../config.js"
+import { SessionError } from "@opencode/schema/session-error"
+import { Model } from "../../model.js"
+import { ModelResolver } from "../../model-resolver.js"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -40,6 +46,20 @@ import { Plugin } from "../../plugin.js"
 import { PluginHooks } from "../../plugin/hooks.js"
 import { MAX_STEPS_PROMPT } from "./max-steps.js"
 
+const QUOTA_ERRORS = new Set([
+  "provider.quota",
+  "provider.free-limit",
+  "provider.go-limit",
+  "provider.model-budget-limit",
+  "provider.chatgpt-limit",
+  "provider.chatgpt-workspace-limit",
+])
+
+const modelKey = (ref: Model.Ref) => `${ref.providerID}/${ref.id}`
+
+const hasNativeTool = (tool: ToolEntry): boolean =>
+  tool.type === "namespace" ? tool.tools.some(hasNativeTool) : tool.native !== undefined
+
 const CONTINUE_AFTER_OUTPUT_LIMIT =
   "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
 
@@ -49,10 +69,13 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const config = yield* Config.Service
     const flags = yield* Flag.Service
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
+    const kv = yield* KV.Service
     const context = yield* SessionContext.Service
+    const resolver = yield* ModelResolver.Service
     const modelTransport = yield* SessionModelTransport.Service
     const db = (yield* Database.Service).db
     const inbox = yield* SessionInbox.Service
@@ -73,6 +96,15 @@ const layer = Layer.effect(
       let force = input.force
       let continuing = input.continuation !== undefined
       let step = input.continuation?.step ?? 1
+      const fallback = {
+        ref: input.continuation?.fallback?.ref,
+        go: undefined as ModelResolver.Resolved | undefined,
+        exhausted: new Set(input.continuation?.fallback?.exhausted),
+      }
+      const continuation = () =>
+        continuing
+          ? { step, ...(fallback.ref && { fallback: { ref: fallback.ref, exhausted: [...fallback.exhausted] } }) }
+          : undefined
       let entering = true
       let stepped = input.stepped ?? false
       const promotable = input.promotable ?? "input"
@@ -94,7 +126,7 @@ const layer = Layer.effect(
                 yield* restore(modelTransport.close(sessionID))
                 return DrainResult.Reloaded({
                   force,
-                  continuation: continuing ? { step } : undefined,
+                  continuation: continuation(),
                   stepped: !continuing && stepped ? true : undefined,
                 })
               }
@@ -131,7 +163,7 @@ const layer = Layer.effect(
               }
               if (pending?.type === "move")
                 return DrainResult.Moved({
-                  continuation: continuing ? { step } : undefined,
+                  continuation: continuation(),
                   stepped: !continuing && stepped ? true : undefined,
                 })
               if (pending?.type === "compaction") {
@@ -206,8 +238,15 @@ const layer = Layer.effect(
                     yield* FiberMap.run(titles, sessionID, title.generate(sessionID), {
                       onlyIfMissing: true,
                     })
-                  if (promoted > 0) step = 1
-                  return { _tag: "Ready" as const, context: yield* context.load(selected) }
+                  if (promoted > 0) {
+                    step = 1
+                    fallback.go = undefined
+                    if (!continuing) {
+                      fallback.ref = undefined
+                      fallback.exhausted.clear()
+                    }
+                  }
+                  return { _tag: "Ready" as const, context: yield* context.load(selected, fallback.ref) }
                 }),
               )
               if (ready) return ready
@@ -219,7 +258,7 @@ const layer = Layer.effect(
       while (true) {
         const next = yield* advanceToStep()
         if (next._tag !== "Ready") return next
-        continuing = yield* runStep(next.context, step, input.interruption)
+        continuing = yield* runStep(next.context, step, input.interruption, fallback)
         stepped = true
         step++
         force = false
@@ -241,6 +280,7 @@ const layer = Layer.effect(
       first: SessionContext.Loaded,
       step: number,
       interruption: DrainInput["interruption"],
+      fallback: { ref: Model.Ref | undefined; go: ModelResolver.Resolved | undefined; exhausted: Set<string> },
     ) {
       const sessionID = first.session.id
       let assistantMessageID = SessionMessage.ID.create()
@@ -249,13 +289,96 @@ const layer = Layer.effect(
       let recoverOverflow = true
       let recoverContinuation = true
       let retryAttempt: number | undefined
+      const switchModel = Effect.fn("SessionRunner.switchModel")(function* (
+        loaded: SessionContext.Loaded,
+        error: SessionError.Error,
+        request?: LLMRequest,
+        beforeOutput = false,
+      ) {
+        if (!QUOTA_ERRORS.has(error.type)) return false
+        const entries = yield* config.entries()
+        if (beforeOutput && error.type === "provider.go-limit" && !fallback.go) {
+          const entry = entries.findLast(
+            (item) => item.type === "document" && item.info.experimental?.go_failover !== undefined,
+          )
+          const backup = entry?.type === "document" ? entry.info.experimental?.go_failover : undefined
+          if (backup) {
+            const next = yield* resolver.goFailover(loaded.model, backup).pipe(Effect.orElseSucceed(() => undefined))
+            if (next) {
+              fallback.go = next
+              yield* modelTransport.close(sessionID)
+              return true
+            }
+          }
+        }
+        const order = entries.findLast(
+          (entry) => entry.type === "document" && entry.info.experimental?.model_fallbacks !== undefined,
+        )
+        if (order?.type !== "document" || !order.info.experimental?.model_fallbacks?.length) return false
+        fallback.exhausted.add(modelKey(loaded.model.ref))
+        const messages =
+          request?.messages ??
+          SessionModelRequest.unsupportedParts(
+            SessionModelRequest.baseTranscript({ ...loaded, agent: loaded.agent.info }).messages,
+            loaded.model.capabilities,
+            loaded.model.model.provider,
+          )
+        const usesNativeTools = (request?.tools ?? loaded.tools.definitions).some(hasNativeTool)
+        for (const item of order.info.experimental.model_fallbacks) {
+          const ref = Model.Ref.parse(item)
+          if (fallback.exhausted.has(modelKey(ref))) continue
+          const candidate = yield* context
+            .resolveModel({ ...loaded.session, model: ref }, { kind: "primary", agent: loaded.agent.id })
+            .pipe(Effect.orElseSucceed(() => undefined))
+          if (!candidate?.capabilities.tools || fallback.exhausted.has(modelKey(candidate.ref))) continue
+          if (yield* QcodePolicy.blocked(kv, store, loaded.session, candidate.model.route.endpoint.baseURL)) continue
+          if (
+            usesNativeTools &&
+            (candidate.ref.providerID !== loaded.model.ref.providerID ||
+              candidate.model.route.protocol !== loaded.model.model.route.protocol)
+          )
+            continue
+          const accepted = SessionModelRequest.unsupportedParts(
+            messages,
+            candidate.capabilities,
+            candidate.model.provider,
+          )
+          if (accepted.some((message, index) => message !== messages[index])) continue
+          // A fresh transport replays durable history with the replacement model and the original tool policy.
+          fallback.ref = ref
+          yield* modelTransport.close(sessionID)
+          yield* Effect.logInfo("Switching models after provider quota exhaustion", {
+            sessionID,
+            from: modelKey(loaded.model.ref),
+            to: modelKey(candidate.ref),
+          })
+          return true
+        }
+        return false
+      })
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
-        const loaded = initial ?? (yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load)))
+        const preparedContext =
+          initial ??
+          (yield* prepareContext(sessionID).pipe(Effect.flatMap((selection) => context.load(selection, fallback.ref))))
         initial = undefined
+        const loaded =
+          fallback.go &&
+          modelKey(fallback.go.ref) === modelKey(preparedContext.model.ref) &&
+          fallback.go.ref.variant === preparedContext.model.ref.variant
+            ? { ...preparedContext, model: fallback.go }
+            : preparedContext
+        const policyBlock = yield* QcodePolicy.blocked(kv, store, loaded.session, loaded.model.model.route.endpoint.baseURL)
+        if (policyBlock) return yield* new StepFailedError({ error: { type: "provider.invalid-request", message: policyBlock } })
         const estimate = SessionCompaction.estimatePrompt(loaded)
         const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })
-        if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
+        if (compacted.status === "failed") {
+          if (yield* switchModel(loaded, compacted.error)) {
+            assistantMessageID = SessionMessage.ID.create()
+            continue
+          }
+          return yield* new StepFailedError({ error: compacted.error })
+        }
         if (compacted.status === "completed") {
           assistantMessageID = SessionMessage.ID.create()
           continue
@@ -326,6 +449,7 @@ const layer = Layer.effect(
                 hook: prepared.retry,
                 retry: proposed,
               }),
+            fallback: (error, beforeOutput) => switchModel(loaded, error, prepared.request, beforeOutput),
             recoverContinuation,
             recoverOverflow: Effect.suspend(() =>
               recoverOverflow
@@ -389,6 +513,11 @@ const layer = Layer.effect(
           Compacted: Effect.fnUntraced(function* () {
             recoverOverflow = false
             assistantMessageID = SessionMessage.ID.create()
+          }),
+          Fallback: Effect.fnUntraced(function* () {
+            assistantMessageID = SessionMessage.ID.create()
+            recoverOverflow = true
+            recoverContinuation = true
           }),
           RecoverFull: Effect.fnUntraced(function* () {
             recoverContinuation = false
@@ -464,14 +593,17 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Bus.node,
+    Config.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,
     Environments.node,
     llmClient,
     SessionContext.node,
+    ModelResolver.node,
     SessionModelTransport.node,
     SessionStore.node,
+    KV.node,
     SessionInbox.node,
     SessionCompaction.node,
     Plugin.node,

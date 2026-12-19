@@ -3,5 +3,5 @@ import { useI18n } from "~/context/i18n"
 
 export default function NotFound() {
   const i18n = useI18n()
-  return <NotFoundPage title={i18n.t("notFound.title")} status={404} />
+  return <NotFoundPage title={"Not Found | OpenCode"} status={404} />
 }

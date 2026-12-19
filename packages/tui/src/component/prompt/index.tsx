@@ -16,9 +16,10 @@ import { useTheme, useThemes } from "../../context/theme"
 import { tint } from "../../theme/color"
 import { createAnimatable, tween } from "../../ui/animation"
 import { EmptyBorder, SplitBorder } from "../../ui/border"
-import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
+import { useTuiApp, useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
 import { useClipboard } from "../../context/clipboard"
 import { Spinner } from "../spinner"
+import { DemoStrip } from "../demo-strip"
 import { useClient } from "../../context/client"
 import { useRoute } from "../../context/route"
 import { usePromptRef } from "../../context/prompt"
@@ -49,6 +50,7 @@ import { useConnected } from "../use-connected"
 import { useToast } from "../../ui/toast"
 import { createFadeIn } from "../../util/signal"
 import { DialogSkill } from "../dialog-skill"
+import { DialogSkillEditor } from "../dialog-skill-editor"
 import { useConfig, useCursorStyle, useNewDesigns } from "../../config"
 import { usePromptMove } from "./move"
 import { promptFilesForServer, resolvePastedAttachments } from "./local-attachment"
@@ -93,6 +95,7 @@ export type PromptRef = {
   mode: "normal" | "shell"
   setMode(mode: "normal" | "shell"): void
   set(prompt: PromptInfo): void
+  attachMarkdown(file: { filename: string; uri: string }): void
   reset(): void
   blur(): void
   focus(): void
@@ -185,6 +188,7 @@ function argumentSlash(input: string, commands: readonly KeymapCommand[]) {
 }
 
 export function Prompt(props: PromptProps) {
+  const app = useTuiApp()
   let input: TextareaRenderable
   let anchor: BoxRenderable
   const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
@@ -647,6 +651,13 @@ export function Prompt(props: PromptProps) {
         },
       },
       {
+        title: "Manage skills",
+        name: "prompt.skills.manage",
+        category: "Prompt",
+        slash: { name: "skill-editor" },
+        run: () => dialog.replace(() => <DialogSkillEditor location={currentLocation.ref} />),
+      },
+      {
         title: "Manage workspaces",
         desc: "Manage workspaces",
         name: "session.move",
@@ -716,6 +727,9 @@ export function Prompt(props: PromptProps) {
     },
     setMode(mode) {
       setStore("mode", mode)
+    },
+    attachMarkdown(file) {
+      if (!store.prompt.files?.some((existing) => existing.uri === file.uri)) pasteAttachment(file)
     },
     set(prompt) {
       history.reset()
@@ -1704,23 +1718,13 @@ export function Prompt(props: PromptProps) {
   })
 
   const spinnerDef = createMemo(() => {
-    const color = promptDisplay().agentColor ?? theme.border.base
-    return {
-      frames: createFrames({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
-      color: createColors({
-        color,
-        style: "blocks",
-        inactiveFactor: 0.6,
-        // enableFading: false,
-        minAlpha: 0.3,
-      }),
+    const options = {
+      color: promptDisplay().agentColor ?? theme.border.base,
+      style: "blocks" as const,
+      inactiveFactor: 0.6,
+      minAlpha: 0.3,
     }
+    return { frames: createFrames(options), color: createColors(options) }
   })
   const maxHeight = createMemo(() => Math.max(6, Math.floor(dimensions().height / 3)))
 
@@ -1729,6 +1733,9 @@ export function Prompt(props: PromptProps) {
   return (
     <>
       <box ref={(r: BoxRenderable) => (anchor = r)} visible={props.visible !== false} width="100%">
+        <Show when={app.demo}>
+          <DemoStrip />
+        </Show>
         <box
           width="100%"
           border={["left"]}
@@ -1970,7 +1977,7 @@ export function Prompt(props: PromptProps) {
                   <Match when={status() === "running"}>
                     <box flexDirection="row" gap={1} flexGrow={1} justifyContent="flex-start">
                       <box marginLeft={1}>
-                        <Show when={config.animations ?? true} fallback={<text fg={theme.text.muted}>[⋯]</text>}>
+                        <Show when={config.animations ?? true} fallback={<text fg={theme.text.muted}>■⬝⬝⬝⬝⬝⬝⬝</text>}>
                           <spinner color={spinnerDef().color} frames={spinnerDef().frames} interval={40} />
                         </Show>
                       </box>

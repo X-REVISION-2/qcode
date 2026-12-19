@@ -75,9 +75,11 @@ export const Plugin = define({
       Effect.forkScoped({ startImmediately: true }),
     )
     yield* refresh()
-    yield* ctx.skill.transform((editor) => {
-      for (const skill of skills) editor.add(skill)
+    const skillService = yield* Skill.Service
+    yield* skillService.transform((editor) => {
+      for (const skill of skills) editor.add(skill, undefined, { type: "local-config" })
     })
+    yield* skillService.onLocalRefresh("compatibility", () => refresh().pipe(Effect.provideService(FSUtil.Service, fs), Effect.andThen(ctx.skill.reload())))
   }),
 })
 

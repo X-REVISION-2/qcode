@@ -163,6 +163,22 @@ export function TabNavItem(
     return props.session.outcome === "failed" ? "failed" : "unread"
   }
 
+  const activity = () => {
+    if (props.attention) return "attention"
+    if (props.preparing || props.loading) return "busy"
+    if (props.session?.outcome === "failed") return "failed"
+    if (props.session?.outcome === "succeeded" || (props.unread && !props.session?.outcome)) return "done"
+  }
+
+  const activityDescription = () => {
+    switch (activity()) {
+      case "busy": return language.t("sidebar.inbox.status.working")
+      case "attention": return language.t("sidebar.view.status.input")
+      case "failed": return language.t("sidebar.inbox.status.failed")
+      case "done": return language.t("sidebar.inbox.status.done")
+    }
+  }
+
   const dotted = () => status() === "attention" || status() === "unread" || status() === "failed"
 
   const project = createMemo(() => {
@@ -453,6 +469,7 @@ export function TabNavItem(
       classList={{ invisible: props.hidden }}
       data-active={props.active}
       data-status={status()}
+      data-activity={activity()}
       data-dragging={props.dragging}
       data-state={props.active || props.pressed ? "pressed" : undefined}
       onPointerEnter={() => hover(true)}
@@ -484,6 +501,7 @@ export function TabNavItem(
         data-slot="tab-link"
         data-titlebar-tab-link
         aria-current={props.active ? "page" : undefined}
+        aria-description={activityDescription()}
         href={props.href}
         draggable={false}
         onDragStart={(event) => {

@@ -34,11 +34,11 @@ export function findParts(rows: readonly SessionRow[], message: (messageID: stri
 }
 
 /** Plain, case-insensitive text; surrounding whitespace in the query is ignored. */
-export function findPattern(query: string) {
+export function findPattern(query: string, sensitive = false) {
   // Lowercased so queries that differ only in case compare equal by source.
-  const text = query.trim().toLowerCase()
+  const text = sensitive ? query.trim() : query.trim().toLowerCase()
   if (!text) return
-  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu")
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), sensitive ? "gu" : "giu")
 }
 
 /** Non-overlapping occurrences, in order. */

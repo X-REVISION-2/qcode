@@ -19,8 +19,8 @@ export default function ProductsArrows(props: { track: string }) {
   return (
     <div data-slot="carousel-nav" ref={nav} hidden>
       <CarouselArrows
-        previous={i18n.t("site.products.previous")}
-        next={i18n.t("site.products.next")}
+        previous={"Previous"}
+        next={"Next"}
         controls={props.track}
       />
     </div>

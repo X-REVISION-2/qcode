@@ -1,3 +1,4 @@
+import { thinkingVerb } from "./thinking-verb"
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js"
 import { RGBA, TextAttributes, type MouseEvent } from "@opentui/core"
 import { useRenderer, type JSX } from "@opentui/solid"
@@ -7,6 +8,7 @@ import type {
   SessionMessageAssistantText,
 } from "@opencode/client"
 import { Spinner } from "../../component/spinner"
+import { useConfig } from "../../config"
 import { createSyntaxStyleMemo, useTheme, useThemes } from "../../context/theme"
 import { reasoningSummary } from "../../context/thinking"
 import { usePlugin } from "../../plugin/context"
@@ -48,6 +50,7 @@ export function ReasoningPart(props: {
   message: SessionMessageAssistant
 }) {
   const theme = useTheme()
+  const config = useConfig()
   const ctx = use()
   // Collapsed by default in hide mode: a single line throughout, so the
   // layout never shifts. Click to open the full markdown block, click to close.
@@ -83,6 +86,7 @@ export function ReasoningPart(props: {
               toggleable={inMinimal()}
               open={!inMinimal() || expanded()}
               done={isDone()}
+              verb={thinkingVerb(props.message.id, config.data.fun?.claude_verbs)}
               title={inMinimal() && !expanded() ? summary().title : null}
               duration={isDone() ? Locale.duration(duration()) : undefined}
             />
@@ -153,6 +157,7 @@ function ReasoningHeader(props: {
   toggleable: boolean
   open: boolean
   done: boolean
+  verb: string
   title: string | null
   duration?: string
 }) {
@@ -171,7 +176,7 @@ function ReasoningHeader(props: {
     <Switch>
       <Match when={!props.done}>
         <box flexDirection="row">
-          <Spinner color={fg()}>{props.title ? "Thinking: " + props.title : "Thinking"}</Spinner>
+          <Spinner color={fg()}>{props.title ? `${props.verb}: ${props.title}` : props.verb}</Spinner>
         </box>
       </Match>
       <Match when={true}>

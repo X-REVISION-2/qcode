@@ -51,8 +51,8 @@ export default function Product() {
         icon: anomalyMarks[app.id](),
       })),
   ])
-  const title = () => i18n.t("product.title")
-  const description = () => i18n.t("product.meta.description")
+  const title = () => "OpenCode | Desktop, terminal, mobile, SDK and extensions"
+  const description = () => "Every OpenCode product in one place. The desktop, terminal and mobile apps, the SDK and the extensions, plus more open source tools from Anomaly."
   const markdown = useMarkdown("/product", (context, pages) => pages.productsMarkdown(context))
 
   return (
@@ -63,8 +63,8 @@ export default function Product() {
       <Meta name="description" content={description()} />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: language.route("/") },
-          { name: i18n.t("site.nav.product"), path: language.route("/product") },
+          { name: "Home", path: language.route("/") },
+          { name: "Product", path: language.route("/product") },
         ])}
       />
 
@@ -77,11 +77,11 @@ export default function Product() {
         data-variant={siteSettings.hero}
         data-title-size={siteSettings.heroTitleSize}
         style={{
-          "--title-chars": titleCells(designCopy("home.hero.title", i18n.t("home.hero.title"))),
+          "--title-chars": titleCells(designCopy("home.hero.title", "The open source coding agent")),
         }}
       >
-        <PageTitle title={i18n.t("site.nav.product")} />
-        <p data-design-copy="products.hero.body">{designCopy("products.hero.body", i18n.t("product.hero.subtitle"))}</p>
+        <PageTitle title={"Product"} />
+        <p data-design-copy="products.hero.body">{designCopy("products.hero.body", "One agent, every surface. Start a session on your desktop, steer it from your phone, pick it up in the terminal or drive it from your own code.")}</p>
       </section>
 
       <ProductGrid />
@@ -91,7 +91,7 @@ export default function Product() {
       {/* Products with a light page of their own, and Anomaly's other open source products. */}
       <Show when={moreProducts().length > 0}>
         <section data-component="block" data-slot="products-more" data-section="more-products">
-          <SectionHeading id="more-products" title={i18n.t("site.moreProducts")} label />
+          <SectionHeading id="more-products" title={"More products"} label />
           <div data-slot="body">
             <ProductList items={moreProducts()} />
           </div>
@@ -101,7 +101,7 @@ export default function Product() {
       {/* Hidden while no extension is listed; SSH and WSL are commented out in extension-data.ts. */}
       <Show when={extensionPagesListed().length > 0}>
         <section data-component="block" data-slot="products-extensions" data-section="extensions">
-          <SectionHeading id="extensions" title={i18n.t("site.extensions")} label />
+          <SectionHeading id="extensions" title={"Extensions"} label />
           <div data-slot="body">
             {/* Each extension's page, with its install steps; a blank tile until one has an icon. */}
             <ProductList

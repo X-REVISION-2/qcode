@@ -26,6 +26,7 @@ import { moveSelection, reconcileSelection } from "./select-controller"
 export interface DialogSelectProps<T> {
   title: string
   titleView?: JSX.Element
+  headerContent?: JSX.Element
   /** Muted line below the title, under the "new-designs" experiment. Not shown with `searchInTitle`. */
   description?: string
   /** Blank rows above the footer under the "new-designs" experiment. Defaults to 1. */
@@ -723,6 +724,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           >
             <DialogHeader titleView={searchInput()} gap={2} onClose={props.onCancel} />
           </Show>
+          {props.headerContent}
         </box>
       }
       // Without actions or content there is no footer, so the list ends one blank row above the dialog edge.

@@ -14,7 +14,7 @@ const sizes = [
   [112, 30],
 ] as const
 
-async function setup(mono = false) {
+async function setup(mono = false, demo = false) {
   const app = await createTestRenderer({
     width: 112,
     height: 30,
@@ -25,6 +25,7 @@ async function setup(mono = false) {
   const theme = mono ? RUN_THEME_MONO : RUN_THEME_FALLBACK
   const prompts: RunPrompt[] = []
   const footer = new RunFooter(app.renderer, {
+    demo,
     directory: () => "/project",
     findFiles: async () => ["packages/tui/src/mini/footer.view.tsx", "packages/tui/src/mini/", "src/\u6587\u4ef6.ts"],
     agents: [{ id: "build", name: "Build", mode: "primary", hidden: false }],
@@ -74,6 +75,21 @@ async function setup(mono = false) {
     },
   }
 }
+
+test("demo data adds a visible strip and reserves its own footer row", async () => {
+  const live = await setup()
+  const demo = await setup(false, true)
+  try {
+    await live.settle()
+    await demo.settle()
+    expect(live.captureCharFrame()).not.toContain("DEMO DATA")
+    expect(demo.captureCharFrame()).toContain("DEMO DATA")
+    expect(demo.renderer.footerHeight).toBe(live.renderer.footerHeight + 1)
+  } finally {
+    live.cleanup()
+    demo.cleanup()
+  }
+})
 
 test.each([56, 160])("production footer confirms exit with a visible menu hint at %i columns", async (width) => {
   const app = await setup()

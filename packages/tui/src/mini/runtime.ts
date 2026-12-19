@@ -229,6 +229,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   }
   const shell = await (deps.createRuntimeLifecycle ?? createRuntimeLifecycle)({
     host: input.host,
+    demo: input.demo,
     getDirectory: () => state.location.directory,
     findFiles: (query) =>
       state.sdk.file

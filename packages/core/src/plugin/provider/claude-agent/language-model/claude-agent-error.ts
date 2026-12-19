@@ -6,6 +6,7 @@ export class Failure extends Error {
   constructor(
     message: string,
     readonly limited: boolean,
+    readonly quota = false,
   ) {
     super(message)
   }
@@ -42,7 +43,12 @@ export function make() {
     const reset = limited && rejected?.resetsAt ? ` Resets at ${new Date(rejected.resetsAt * 1000).toISOString()}.` : ""
     const text = limit + reset
 
-    if (text) return new Failure(text, limited)
+    const quota =
+      rejected !== undefined ||
+      /subscription limit|usage limit|hit your limit|credit balance is too low|run out of (?:extra )?usage/i.test(
+        result,
+      )
+    if (text) return new Failure(text, limited, quota)
     if (status) return new Failure(`Claude Code could not finish its reply (HTTP ${status})`, limited)
     return new Failure("Claude Code could not finish its reply", limited)
   }

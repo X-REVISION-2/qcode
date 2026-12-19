@@ -9,27 +9,32 @@ import { useLocal, type ModelSelection } from "./selection"
 
 export function QcodeModels(props: {
   selection?: ModelSelection
-  initialTab?: "mlx" | "exo" | "help"
+  initialTab?: "local" | "help"
   downloadOnly?: boolean
 }) {
   const language = useLanguage()
   const dialog = useDialog()
-  const qcode = usePlatform().qcode
+  const mlx = usePlatform().qcode?.mlx
+  const localProvider = mlx ? "exo" : "ollama"
+  const localDescription = mlx ? "qcode.exo.description" : "qcode.ollama.description"
+  const localEmpty = mlx ? "qcode.exo.empty" : "qcode.ollama.empty"
   const selection = props.selection ?? useLocal().model
-  const [tab, setTab] = createSignal<"mlx" | "exo" | "help">(props.initialTab ?? "mlx")
+  const [tab, setTab] = createSignal<"mlx" | "local" | "help">(
+    props.initialTab === "help" ? "help" : props.initialTab === "local" || !mlx ? "local" : "mlx",
+  )
   const [downloadOnly, setDownloadOnly] = createSignal(!!props.downloadOnly)
   const [retry, setRetry] = createSignal(0)
-  const [download, setDownload] = createSignal<Awaited<ReturnType<NonNullable<typeof qcode>["downloadMLX"]>>>(null)
+  const [download, setDownload] = createSignal<Awaited<ReturnType<NonNullable<typeof mlx>["downloadMLX"]>>>(null)
   let disposed = false
   let downloadRequest = 0
   const manageDownload = async (action: "status" | "start" | "cancel", model?: string) => {
-    if (!qcode) return
+    if (!mlx) return
     const sequence = ++downloadRequest
-    const current = await qcode.downloadMLX(action, model).catch(() => null)
+    const current = await mlx.downloadMLX(action, model).catch(() => null)
     if (!disposed && sequence === downloadRequest) setDownload(current)
   }
 
-  if (qcode) {
+  if (mlx) {
     void manageDownload("status")
     const timer = setInterval(() => void manageDownload("status"), 1000)
     onCleanup(() => {
@@ -46,7 +51,7 @@ export function QcodeModels(props: {
   let request: AbortController | undefined
 
   createEffect(() => {
-    if (tab() !== "mlx" || !qcode) return
+    if (tab() !== "mlx" || !mlx) return
     const search = query().trim()
     retry()
     const controller = new AbortController()
@@ -54,7 +59,7 @@ export function QcodeModels(props: {
     setCatalogState("loading")
     const timer = setTimeout(
       () => {
-        void qcode.searchMLX(search, controller.signal).then(
+        void mlx.searchMLX(search, controller.signal).then(
           (models) => {
             if (controller.signal.aborted) return
             setCatalog(models ? Array.from(models) : [])
@@ -73,10 +78,10 @@ export function QcodeModels(props: {
     })
   })
 
-  const exo = createMemo(() => selection.list().filter((model) => model.provider.id === "exo"))
-  const exoRows = createMemo(() => {
+  const localModels = createMemo(() => selection.list().filter((model) => model.provider.id === localProvider))
+  const localRows = createMemo(() => {
     const search = query().trim().toLowerCase()
-    return exo().filter((model) => model.id.toLowerCase().includes(search) || model.name.toLowerCase().includes(search))
+    return localModels().filter((model) => model.id.toLowerCase().includes(search) || model.name.toLowerCase().includes(search))
   })
   const selectModel = (providerID: string, modelID: string) => {
     selection.set({ providerID, modelID }, { recent: true })
@@ -98,12 +103,12 @@ export function QcodeModels(props: {
   })
 
   const start = async (id: string) => {
-    if (!qcode || pending()) return
+    if (!mlx || pending()) return
     const controller = new AbortController()
     request = controller
     setStatus("")
     setPending({ id, stage: "starting" })
-    const result = await qcode.startMLX(id, controller.signal).catch(() => "failed" as const)
+    const result = await mlx.startMLX(id, controller.signal).catch(() => "failed" as const)
     if (controller.signal.aborted) return
     request = undefined
     if (result === "ready") {
@@ -121,7 +126,7 @@ export function QcodeModels(props: {
   }
   onCleanup(() => request?.abort())
 
-  const selectTab = (value: "mlx" | "exo" | "help") => {
+  const selectTab = (value: "mlx" | "local" | "help") => {
     setQuery("")
     setStatus("")
     setTab(value)
@@ -149,19 +154,21 @@ export function QcodeModels(props: {
           }}
         >
           <div class="flex items-center gap-2 px-5 pt-2">
+            <Show when={mlx}>
+              <Button
+                variant={tab() === "mlx" ? "neutral" : "ghost"}
+                disabled={!!pending()}
+                onClick={() => selectTab("mlx")}
+              >
+                {language.t("qcode.mlx.catalog")}
+              </Button>
+            </Show>
             <Button
-              variant={tab() === "mlx" ? "neutral" : "ghost"}
+              variant={tab() === "local" ? "neutral" : "ghost"}
               disabled={!!pending()}
-              onClick={() => selectTab("mlx")}
+              onClick={() => selectTab("local")}
             >
-              {language.t("qcode.mlx.catalog")}
-            </Button>
-            <Button
-              variant={tab() === "exo" ? "neutral" : "ghost"}
-              disabled={!!pending()}
-              onClick={() => selectTab("exo")}
-            >
-              Exo
+              {mlx ? "Exo" : "Ollama"}
             </Button>
             <Button
               variant={tab() === "help" ? "neutral" : "ghost"}
@@ -177,8 +184,8 @@ export function QcodeModels(props: {
               <>
                 <p class="px-5 py-3 text-text-weak">
                   {language.t(
-                    tab() === "exo"
-                      ? "qcode.exo.description"
+                    tab() === "local"
+                      ? localDescription
                       : downloadOnly()
                         ? "qcode.mlx.downloadDescription"
                         : "qcode.mlx.description",
@@ -191,10 +198,10 @@ export function QcodeModels(props: {
                       query={query()}
                       onQuery={setQuery}
                       placeholder={language.t("dialog.model.search.placeholder")}
-                      items={exoRows()}
+                      items={localRows()}
                       key={(row) => row.id}
-                      empty={language.t(exo().length ? "dialog.model.empty" : "qcode.exo.empty")}
-                      onSelect={(row) => selectModel("exo", row.id)}
+                      empty={language.t(localModels().length ? "dialog.model.empty" : localEmpty)}
+                      onSelect={(row) => selectModel(localProvider, row.id)}
                     >
                       {(row, attrs) => (
                         <button {...attrs} class="w-full truncate px-3 text-left">
@@ -282,7 +289,7 @@ export function QcodeModels(props: {
               <Show when={selection.current()} fallback={<p>{language.t("qcode.modelHelp.none")}</p>}>
                 {(model) => <p>{language.t("qcode.modelHelp.active", { model: model().name })}</p>}
               </Show>
-              <p>{language.t("qcode.modelHelp.local")}</p>
+              <p>{language.t(mlx ? "qcode.modelHelp.local" : "qcode.ollama.description")}</p>
               <p>{language.t("qcode.modelHelp.cloud")}</p>
               <p>{language.t("qcode.modelHelp.hosted")}</p>
             </div>

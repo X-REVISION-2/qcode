@@ -3,7 +3,7 @@ export * as Skill from "./skill.js"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { FSUtil } from "@opencode/util/fs-util"
 import path from "path"
-import { Brand, Context, Effect, Layer, Schema, Types } from "effect"
+import { Brand, Context, Effect, Layer, Schema, Scope, Types } from "effect"
 import { Skill } from "@opencode/schema/skill"
 import { Bus } from "./bus.js"
 import { PermissionPolicy } from "./permission/policy.js"
@@ -81,7 +81,7 @@ export type File = string | Uint8Array | Effect.Effect<string | Uint8Array, Load
 export type Resolver = (id: string) => Effect.Effect<ID | undefined, LoadError>
 
 /** Where a skill that didn't come from this machine came from. */
-export type Origin = { readonly type: "mcp"; readonly server: string }
+export type Origin = { readonly type: "mcp"; readonly server: string } | { readonly type: "local-config" }
 
 export const available = (skills: ReadonlyArray<Info>, policy: PermissionPolicy.Policy) =>
   skills.filter((skill) => PermissionPolicy.evaluate(policy, "skill", skill.id).effect !== "deny")
@@ -212,6 +212,10 @@ export type Editor = {
 
 export interface Interface extends State.Transformable<Editor> {
   readonly get: (id: ID) => Effect.Effect<Info | undefined>
+  readonly origin: (id: ID) => Effect.Effect<Origin | undefined>
+  readonly onLocalRefresh: (source: "config" | "compatibility", refresh: (root?: string) => Effect.Effect<void>) => Effect.Effect<void, never, Scope.Scope>
+  readonly localReady: () => Effect.Effect<boolean>
+  readonly refreshLocal: (root?: string) => Effect.Effect<void>
   /** The skill's SKILL.md body, loaded when the skill doesn't have it inline. */
   readonly content: (id: ID) => Effect.Effect<string, LoadError>
   /** Paths of the skill's virtual files besides SKILL.md. */
@@ -234,6 +238,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const localRefreshers = new Map<"config" | "compatibility", (root?: string) => Effect.Effect<void>>()
 
     const state = State.create<Data, Editor>({
       name: "skill",
@@ -264,6 +269,8 @@ const layer = Layer.effect(
           if (!entry) return
           update(entry.info)
           entry.info.id = key
+          // A plugin-modified entry is no longer solely owned by a local config source.
+          editor.entries.set(key, { ...entry, origin: undefined })
         },
         remove: (id) => {
           editor.entries.delete(ID.make(id))
@@ -296,6 +303,15 @@ const layer = Layer.effect(
       get: Effect.fn("Skill.get")(function* (id) {
         return state.get().entries.get(id)?.info
       }),
+      origin: Effect.fn("Skill.origin")(function* (id) {
+        return state.get().entries.get(id)?.origin
+      }),
+      onLocalRefresh: (source, refresh) => Effect.acquireRelease(
+        Effect.sync(() => { localRefreshers.set(source, refresh) }),
+        () => Effect.sync(() => { if (localRefreshers.get(source) === refresh) localRefreshers.delete(source) }),
+      ),
+      localReady: () => Effect.sync(() => localRefreshers.has("config")),
+      refreshLocal: (root) => Effect.forEach(localRefreshers.values(), (refresh) => refresh(root), { discard: true }),
       content,
       files: Effect.fn("Skill.files")(function* (id) {
         const entry = state.get().entries.get(id)
@@ -324,7 +340,7 @@ const layer = Layer.effect(
       instructions: Effect.fn("Skill.instructions")(function* (id) {
         const body = yield* content(id)
         const origin = state.get().entries.get(id)?.origin
-        if (!origin) return body
+        if (!origin || origin.type !== "mcp") return body
         return `This skill comes from MCP server "${origin.server}", not from this machine.\n\n${body}`
       }),
     })

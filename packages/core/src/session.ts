@@ -70,6 +70,9 @@ import type { Command } from "./command.js"
 import type { Environment } from "./environment/index.js"
 import { SessionCwd } from "./session/cwd.js"
 import { SessionEnvironment } from "./session/environment.js"
+import { KV } from "./kv.js"
+import { QcodePolicy } from "./qcode/policy.js"
+import { captureBaseline, removeBaseline } from "./qcode/workspace.js"
 import { InstructionEntry } from "./session/instruction-entry.js"
 
 // get project -> project.locations
@@ -288,6 +291,7 @@ const layer = Layer.effect(
     const llm = yield* LLMClient.Service
     const transport = yield* SessionModelTransport.Service
     const store = yield* SessionStore.Service
+    const kv = yield* KV.Service
     const instances = yield* Instance.Service
     const moves = yield* SessionMove.Service
     const jobs = yield* Job.Service
@@ -328,7 +332,16 @@ const layer = Layer.effect(
               permissions: input.permissions ?? parent?.permissions,
               model: input.model,
             },
-            { location },
+            {
+              location,
+              commit: () =>
+                Effect.gen(function* () {
+                  const policy = parent
+                    ? (yield* QcodePolicy.effective(kv, store, parent)).policy
+                    : yield* QcodePolicy.read(kv, QcodePolicy.projectDefaultsID(project.id, location.directory))
+                  yield* QcodePolicy.save(kv, sessionID, policy)
+                }),
+            },
           )
           .pipe(
             Effect.as({ type: "created" } as const),
@@ -351,6 +364,8 @@ const layer = Layer.effect(
           input.cwd === undefined && input.parentID ? yield* SessionCwd.read(db, input.parentID) : undefined
         const cwd = input.cwd ?? inherited
         if (cwd) yield* SessionCwd.write(db, sessionID, cwd)
+        if (!input.parentID && location.workspaceID === undefined)
+          yield* captureBaseline(kv, sessionID, location.directory).pipe(Effect.ignore)
         // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
         return yield* result.get(sessionID).pipe(Effect.orDie)
       }),
@@ -390,14 +405,26 @@ const layer = Layer.effect(
         // The parent's location, not the caller's, decides whether the copy's media is stored as blobs.
         const media = yield* mediaBlob(parent)
         yield* bus
-          .publish(SessionEvent.Forked, {
-            sessionID,
-            parentID: parent.id,
-            boundary: { type: input.before ? "before" : "through", messageID: boundary.id },
-            ...inherited,
-          })
+          .publish(
+            SessionEvent.Forked,
+            {
+              sessionID,
+              parentID: parent.id,
+              boundary: { type: input.before ? "before" : "through", messageID: boundary.id },
+              ...inherited,
+            },
+            {
+              commit: () =>
+                Effect.gen(function* () {
+                  const { policy } = yield* QcodePolicy.effective(kv, store, parent)
+                  yield* QcodePolicy.save(kv, sessionID, policy)
+                }),
+            },
+          )
           .pipe(Effect.provideService(SessionBlob.ForkMedia, media))
         const forked = yield* result.get(sessionID).pipe(Effect.orDie)
+        if (forked.location.workspaceID === undefined)
+          yield* captureBaseline(kv, sessionID, forked.location.directory).pipe(Effect.ignore)
         yield* Effect.gen(function* () {
           yield* Plugin.awaitActivation
           const hooks = yield* PluginHooks.Service
@@ -426,7 +453,17 @@ const layer = Layer.effect(
         // path, and a report admitted just before the parent's deletion wakes an execution whose
         // lifecycle write then fails on the deleted row.
         yield* environments.clear(sessionID)
-        yield* bus.publish(SessionEvent.Deleted, { sessionID })
+        yield* bus.publish(
+          SessionEvent.Deleted,
+          { sessionID },
+          {
+            commit: () =>
+              Effect.gen(function* () {
+                yield* QcodePolicy.remove(kv, sessionID)
+                yield* removeBaseline(kv, sessionID)
+              }),
+          },
+        )
         yield* bus.remove(sessionID)
         yield* Effect.forEach(children, (child) => result.remove(child.id), { concurrency: 1, discard: true })
       }),
@@ -591,6 +628,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     SessionModelTransport.node,
     llmClient,
     SessionStore.node,
+    KV.node,
     Instance.node,
     SessionInbox.node,
     SessionMove.node,

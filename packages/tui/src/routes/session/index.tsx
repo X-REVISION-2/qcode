@@ -113,7 +113,7 @@ import { switchLabel } from "../../util/model"
 import { findMessageBoundary, messageNavigationSlack } from "./message-navigation"
 import { stringWidth } from "../../util/string-width"
 import { useArgs } from "../../context/args"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
+import { isFallbackTitle, withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { SessionTurn } from "@opencode/util/session-turn"
 import { TextBoundary } from "@opencode/util/text-boundary"
 import { useSessionTabs, type ScrollAnchor } from "../../context/session-tabs"
@@ -136,6 +136,8 @@ export { InlineToolRow } from "./message-parts"
 export { toolDisplay } from "./message-parts"
 
 addDefaultParsers(parsers.parsers)
+
+declare const OPENCODE_CLI_NAME: string | undefined
 
 // Exclude temporary bottom space when measuring the real transcript height.
 const NAVIGATION_SLACK_ID = "session-navigation-slack"
@@ -160,6 +162,7 @@ export function Session(props: {
   const epilogue = useEpilogue()
   const clipboard = useClipboard()
   const paths = useTuiPaths()
+  const terminalEnvironment = useTuiTerminalEnvironment()
   const writeExport = async (file: string, content: string) => {
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, content)
@@ -184,6 +187,8 @@ export function Session(props: {
     const index = messages().findIndex((message) => message.id === messageID)
     return index === -1 ? messages() : messages().slice(0, index)
   }
+  const deliveredMessages = () =>
+    messagesBeforeRevert().filter((message) => !data.session.input.has(route.sessionID, message.id))
   const messagesFromRevert = () => {
     const messageID = session()?.revert?.messageID
     if (!messageID) return []
@@ -273,6 +278,12 @@ export function Session(props: {
   const toast = useToast()
   const restorePrompt = usePromptRestore()
   const client = useClient()
+  const resumeDirectory = createMemo(() => {
+    const directory = session()?.location.directory
+    if (typeof OPENCODE_CLI_NAME !== "string" || OPENCODE_CLI_NAME !== "qcode" || !client.restart) return
+    if (!["darwin", "linux"].includes(terminalEnvironment.platform)) return
+    if (directory && path.isAbsolute(directory)) return directory
+  })
   const autoApproved = new Set<string>()
   createEffect(() => {
     if (local.permission.mode !== "autoaccept") return
@@ -812,6 +823,20 @@ export function Session(props: {
         }}
         actions={[
           {
+            command: "queued_prompt.copy",
+            title: "copy text only",
+            onTrigger: (option) => {
+              const queued = queuedPrompts().find((item) => item.id === option.value)
+              if (!queued?.text.trim()) {
+                toast.show({ message: "Queued prompt text is unavailable", variant: "error" })
+                return
+              }
+              clipboard.write(queued.text)
+                .then(() => toast.show({ message: "Queued prompt text copied", variant: "success" }))
+                .catch(() => toast.show({ message: "Failed to copy queued prompt text", variant: "error" }))
+            },
+          },
+          {
             command: "queued_prompt.delete",
             title: "delete",
             onTrigger: (option) => {
@@ -902,15 +927,34 @@ export function Session(props: {
       alignMessage(messageID, Math.max(0, y - (message?.type === "assistant" ? 1 : 0)))
     })
 
+  // A cross-session search can target a message beyond the currently mounted history.
+  createEffect(on([() => route.messageID, synced], ([target, ready]) => {
+    if (!target || !ready) return
+    const id = route.sessionID
+    const reveal = () => {
+      if (route.sessionID !== id || route.messageID !== target) return
+      if (data.session.message.get(id, target)) {
+        jumpToMessage(target)
+        navigate({ type: "session", sessionID: id, prompt: route.prompt })
+      } else if (data.session.message.more(id)) prependHistory(0, reveal)
+      else {
+        toast.show({ message: "Search result is no longer in this session", variant: "warning" })
+        navigate({ type: "session", sessionID: id, prompt: route.prompt })
+      }
+    }
+    reveal()
+  }))
+
   // Find, like the web app's: plain case-insensitive text over the loaded prompts and assistant
   // text. A new query selects the first match; a selected match that goes away falls back to it.
   const findEnabled = useSessionFindExperiment()
   const [findOpen, setFindOpen] = createSignal(false)
   const [findFocus, setFindFocus] = createSignal(0)
   const [findQuery, setFindQuery] = createSignal("")
+  const [findSensitive, setFindSensitive] = createSignal(false)
   const [findSelected, setFindSelected] = createSignal<FindMatch>()
-  const findActivePattern = createMemo(() => (findOpen() ? findPattern(findQuery()) : undefined), undefined, {
-    equals: (previous, next) => previous?.source === next?.source,
+  const findActivePattern = createMemo(() => (findOpen() ? findPattern(findQuery(), findSensitive()) : undefined), undefined, {
+    equals: (previous, next) => previous?.source === next?.source && previous?.flags === next?.flags,
   })
   // How many matches each rendered part shows, which can differ from its source.
   const [findShown, setFindShown] = createStore<Record<string, { source: string; text: string; count: number }>>({})
@@ -922,7 +966,7 @@ export function Session(props: {
       pattern,
       (part) => {
         const shown = findShown[`${part.messageID}:${part.partID}`]
-        return shown?.source === pattern.source && shown.text === part.text ? shown.count : undefined
+        return shown?.source === pattern.source + pattern.flags && shown.text === part.text ? shown.count : undefined
       },
     )
   })
@@ -994,6 +1038,7 @@ export function Session(props: {
     batch(() => {
       setFindOpen(false)
       setFindQuery("")
+      setFindSensitive(false)
       setFindSelected(undefined)
       setFindShown(reconcile({}))
     })
@@ -1081,74 +1126,80 @@ export function Session(props: {
     },
   ]
 
+  const jumpToStart = (userOnly: boolean) => {
+    if (firstJump()) return
+    clearMessageNavigation()
+    const request = new AbortController()
+    const cancel = () => request.abort()
+    setFirstJump(() => cancel)
+    const start = () => {
+      if (firstJump() !== cancel || scroll.isDestroyed) return
+      if (revealingOlderRows || revealingNewerRows || ensureAllRowsPending) return afterLayout(start)
+      const previous = { start: hiddenRows(), end: visibleRowsEnd() }
+      const restore = () => {
+        cancel()
+        batch(() => {
+          setHiddenRows(previous.start)
+          setVisibleRowsEnd(previous.end)
+        })
+      }
+      const commit = () => {
+        if (firstJump() !== restore || scroll.isDestroyed) return
+        scroll.stickyScroll = false
+        batch(() => {
+          setHiddenRows(0)
+          setVisibleRowsEnd(TRANSCRIPT_BACKFILL_CHUNK)
+          setFirstJump(() => cancel)
+        })
+      }
+      // Pin both ends until the head budget commits in the same batch as history.
+      batch(() => {
+        setFirstJump(() => restore)
+        setHiddenRows(hidden())
+        setVisibleRowsEnd(visibleEnd())
+      })
+      void data.session.message
+        .loadMore(route.sessionID, {
+          all: true,
+          signal: request.signal,
+          beforePublish: commit,
+        })
+        .then(
+          () => {
+            commit()
+            if (firstJump() !== cancel || scroll.isDestroyed) return
+            if (rows.length <= TRANSCRIPT_BACKFILL_CHUNK) setVisibleRowsEnd(undefined)
+            scroll.scrollTo(0)
+            afterLayout(() => {
+              if (firstJump() !== cancel) return
+              scroll.scrollTo(0)
+              setFirstJump(undefined)
+              if (userOnly) {
+              const first = deliveredMessages().find((message) => message.type === "user")
+                if (first) jumpToMessage(first.id)
+              }
+              updateAwayFromBottom()
+            })
+          },
+          (error) => {
+            if (firstJump() !== restore || scroll.isDestroyed) return
+            clearMessageNavigation()
+            toast.error(error)
+            updateAwayFromBottom()
+          },
+        )
+    }
+    prependHistory.after(start)
+    dialog.clear()
+  }
+
   const baseAndUnfocusedCommands = [
     {
       id: "session.first",
       title: "First message",
       group: "Session",
       palette: undefined,
-      run: () => {
-        if (firstJump()) return
-        clearMessageNavigation()
-        const request = new AbortController()
-        const cancel = () => request.abort()
-        setFirstJump(() => cancel)
-        const start = () => {
-          if (firstJump() !== cancel || scroll.isDestroyed) return
-          if (revealingOlderRows || revealingNewerRows || ensureAllRowsPending) return afterLayout(start)
-          const previous = { start: hiddenRows(), end: visibleRowsEnd() }
-          const restore = () => {
-            cancel()
-            batch(() => {
-              setHiddenRows(previous.start)
-              setVisibleRowsEnd(previous.end)
-            })
-          }
-          const commit = () => {
-            if (firstJump() !== restore || scroll.isDestroyed) return
-            scroll.stickyScroll = false
-            batch(() => {
-              setHiddenRows(0)
-              setVisibleRowsEnd(TRANSCRIPT_BACKFILL_CHUNK)
-              setFirstJump(() => cancel)
-            })
-          }
-          // Pin both ends until the head budget commits in the same batch as history.
-          batch(() => {
-            setFirstJump(() => restore)
-            setHiddenRows(hidden())
-            setVisibleRowsEnd(visibleEnd())
-          })
-          void data.session.message
-            .loadMore(route.sessionID, {
-              all: true,
-              signal: request.signal,
-              beforePublish: commit,
-            })
-            .then(
-              () => {
-                commit()
-                if (firstJump() !== cancel || scroll.isDestroyed) return
-                if (rows.length <= TRANSCRIPT_BACKFILL_CHUNK) setVisibleRowsEnd(undefined)
-                scroll.scrollTo(0)
-                afterLayout(() => {
-                  if (firstJump() !== cancel) return
-                  scroll.scrollTo(0)
-                  setFirstJump(undefined)
-                  updateAwayFromBottom()
-                })
-              },
-              (error) => {
-                if (firstJump() !== restore || scroll.isDestroyed) return
-                clearMessageNavigation()
-                toast.error(error)
-                updateAwayFromBottom()
-              },
-            )
-        }
-        prependHistory.after(start)
-        dialog.clear()
-      },
+      run: () => jumpToStart(false),
     },
     {
       id: "session.last",
@@ -1161,6 +1212,31 @@ export function Session(props: {
       },
     },
   ]
+
+  const copyValue = (label: string, value: string) => {
+    clipboard
+      .write(value)
+      .then(() => toast.show({ message: `${label} copied to clipboard!`, variant: "success" }))
+      .catch(() => toast.show({ message: `Failed to copy ${label.toLowerCase()}`, variant: "error" }))
+    dialog.clear()
+  }
+  const lastUserText = createMemo(() => {
+    const message = deliveredMessages().findLast((item) => item.type === "user")
+    return message?.type === "user" && message.text.trim() ? message.text : undefined
+  })
+  const lastAssistantText = createMemo(() => {
+    const visible = deliveredMessages()
+    const index = visible.findLastIndex((item) => item.type === "assistant")
+    if (index < visible.findLastIndex((item) => item.type === "user")) return
+    const message = visible[index]
+    if (message?.type !== "assistant" || !message.time.completed) return
+    return message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n\n").trim() || undefined
+  })
+  createEffect(() => {
+    const current = location()
+    if (!current || client.connection.status() !== "connected") return
+    void data.location.vcs.sync(current).catch(() => undefined)
+  })
 
   const baseCommands = createMemo(() => [
     {
@@ -1348,6 +1424,12 @@ export function Session(props: {
       },
     },
     {
+      title: "Jump to first user prompt",
+      id: "session.messages_first_user",
+      group: "Session",
+      run: () => jumpToStart(true),
+    },
+    {
       title: "Jump to last user message",
       id: "session.messages_last_user",
       group: "Session",
@@ -1395,49 +1477,73 @@ export function Session(props: {
       palette: undefined,
       run: () => scrollToMessage("prev", dialog, true),
     },
-    {
-      title: "Copy last assistant message",
-      id: "messages.copy",
-      group: "Session",
-      slash: {
-        name: "copy",
-      },
-      run: () => {
-        const lastAssistantMessage = messagesBeforeRevert().findLast(
-          (msg) => msg.type === "assistant" || (msg.type === "compaction" && msg.status === "completed" && msg.summary.trim() !== ""),
-        )
-        if (!lastAssistantMessage) {
-          toast.show({ message: "No assistant messages found", variant: "error" })
-          dialog.clear()
-          return
-        }
-
-        const text =
-          lastAssistantMessage.type === "assistant"
-            ? lastAssistantMessage.content
-                .filter((part) => part.type === "text")
-                .map((part) => part.text)
-                .join("\n")
-                .trim()
-            : lastAssistantMessage.type === "compaction" && lastAssistantMessage.status === "completed"
-              ? lastAssistantMessage.summary.trim()
-              : ""
-        if (!text) {
-          toast.show({
-            message: "No text content found in last assistant message",
-            variant: "error",
-          })
-          dialog.clear()
-          return
-        }
-
-        clipboard
-          .write(text)
-          .then(() => toast.show({ message: "Message copied to clipboard!", variant: "success" }))
-          .catch(() => toast.show({ message: "Failed to copy to clipboard", variant: "error" }))
-        dialog.clear()
-      },
-    },
+    ...(lastAssistantText()
+      ? [{
+          title: "Copy last assistant response",
+          id: "messages.copy",
+          group: "Session",
+          slash: { name: "copy" },
+          run: () => {
+            const text = lastAssistantText()
+            if (text) copyValue("Message", text)
+          },
+        }]
+      : []),
+    ...(lastUserText()
+      ? [{
+          title: "Copy last user prompt",
+          id: "session.copy.last_user",
+          group: "Session",
+          run: () => {
+            const text = lastUserText()
+            if (text) copyValue("User prompt", text)
+          },
+        }]
+      : []),
+    ...(local.model.current()
+      ? [{
+          title: "Copy selected model for next prompt",
+          id: "session.copy.model",
+          group: "Session",
+          run: () => {
+            const model = local.model.current()
+            if (model) copyValue("Selected model", `${model.providerID}/${model.modelID}`)
+          },
+        }]
+      : []),
+    ...(session()?.title && !isFallbackTitle(session()?.title)
+      ? [{
+          title: "Copy session title",
+          id: "session.copy.title",
+          group: "Session",
+          run: () => {
+            const title = session()?.title
+            if (title) copyValue("Session title", title)
+          },
+        }]
+      : []),
+    ...(session()?.location.directory
+      ? [{
+          title: terminalEnvironment.localServer ? "Copy session directory" : "Copy remote session directory",
+          id: "session.copy.directory",
+          group: "Session",
+          run: () => {
+            const directory = session()?.location.directory
+            if (directory) copyValue("Session directory", directory)
+          },
+        }]
+      : []),
+    ...(data.location.vcs.info(location())?.branch.current
+      ? [{
+          title: "Copy current Git branch",
+          id: "session.copy.branch",
+          group: "Session",
+          run: () => {
+            const branch = data.location.vcs.info(location())?.branch.current
+            if (branch) copyValue("Git branch", branch)
+          },
+        }]
+      : []),
     {
       title: "Copy session ID",
       id: "session.copy.id",
@@ -1450,6 +1556,25 @@ export function Session(props: {
         dialog.clear()
       },
     },
+    ...(resumeDirectory()
+      ? [
+          {
+            title: "Copy resume command (POSIX shell)",
+            id: "session.copy.resume",
+            group: "Session",
+            run: () => {
+              const directory = resumeDirectory()
+              if (!directory) return
+              const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
+              clipboard
+                .write(`qcode --session ${quote(route.sessionID)} ${quote(directory)}`)
+                .then(() => toast.show({ message: "Resume command copied to clipboard!", variant: "success" }))
+                .catch(() => toast.show({ message: "Failed to copy resume command", variant: "error" }))
+              dialog.clear()
+            },
+          },
+        ]
+      : []),
     {
       title: "Copy session transcript",
       id: "session.copy",
@@ -1643,8 +1768,8 @@ export function Session(props: {
           counted: (part, pattern, count) => {
             const key = `${part.messageID}:${part.partID}`
             const shown = findShown[key]
-            if (shown?.source === pattern.source && shown.text === part.text && shown.count === count) return
-            setFindShown(key, { source: pattern.source, text: part.text, count })
+            if (shown?.source === pattern.source + pattern.flags && shown.text === part.text && shown.count === count) return
+            setFindShown(key, { source: pattern.source + pattern.flags, text: part.text, count })
           },
           located: (match, row) => {
             const pattern = findActivePattern()
@@ -1796,6 +1921,12 @@ export function Session(props: {
                       index={findIndex()}
                       count={findList().length}
                       focus={findFocus()}
+                      sensitive={findSensitive()}
+                      onToggleCase={() => {
+                        setFindSensitive((value) => !value)
+                        setFindSelected(undefined)
+                        revealFind(findCurrent())
+                      }}
                       onInput={searchFind}
                       onMove={moveFind}
                       onClose={closeFind}

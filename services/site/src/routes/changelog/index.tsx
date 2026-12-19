@@ -41,27 +41,27 @@ export default function Changelog() {
       settings={import.meta.env.DEV ? (section) => <ChangelogSettings section={section} /> : undefined}
       markdown={markdown}
     >
-      <Title>{i18n.t("changelog.title")}</Title>
+      <Title>{"OpenCode | Changelog and release notes for every version"}</Title>
       <ShareMeta
-        title={i18n.t("changelog.title")}
-        description={i18n.t("changelog.meta.description")}
+        title={"OpenCode | Changelog and release notes for every version"}
+        description={"Release notes for every OpenCode version, with the new features, improvements and fixes in the desktop app, terminal UI, mobile app and SDK."}
         image={ogImage("/changelog")}
         englishOnly
       />
       {/* Filtered views point to the full changelog; older pages are their own pages. English only. */}
       <LocaleLinks path={`/changelog${changelogQuery({ page: page() })}`} englishOnly />
-      <Meta name="description" content={i18n.t("changelog.meta.description")} />
-      <Link rel="alternate" type="application/rss+xml" title={i18n.t("changelog.title")} href={feed()} />
+      <Meta name="description" content={"Release notes for every OpenCode version, with the new features, improvements and fixes in the desktop app, terminal UI, mobile app and SDK."} />
+      <Link rel="alternate" type="application/rss+xml" title={"OpenCode | Changelog and release notes for every version"} href={feed()} />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: "/" },
-          { name: i18n.t("changelog.hero.title"), path: language.route("/changelog") },
+          { name: "Home", path: "/" },
+          { name: "Changelog", path: language.route("/changelog") },
         ])}
       />
 
       <section data-component="hero">
-        <PageTitle title={i18n.t("changelog.hero.title")} />
-        <p>{i18n.t("changelog.hero.subtitle")}</p>
+        <PageTitle title={"Changelog"} />
+        <p>{"New updates and improvements to OpenCode"}</p>
       </section>
 
       {/* Its own boundary, as on the product pages: without it the whole page renders again on the
@@ -83,7 +83,7 @@ export default function Changelog() {
                 <ChangelogToolbar view={current()} />
                 <Show
                   when={current().entries.length > 0}
-                  fallback={<p data-slot="lead">{i18n.t("changelog.filter.empty")}</p>}
+                  fallback={<p data-slot="lead">{"No updates in these areas yet."}</p>}
                 >
                   {/* Collapsed lists load from each entry's page, which has the same notes unless a filter
                       leaves some out. Hydrated (vite dev) there is no script to load them. */}

@@ -68,8 +68,8 @@ export function OnThisPage(props: { items: ContentsItem[] }) {
   })
 
   return (
-    <nav ref={nav} data-component="on-this-page" aria-label={i18n.t("site.contents")}>
-      <span data-slot="heading">{i18n.t("site.contents")}</span>
+    <nav ref={nav} data-component="on-this-page" aria-label={"Contents"}>
+      <span data-slot="heading">{"Contents"}</span>
       <ul>
         <For each={props.items}>
           {(item) => (
@@ -147,7 +147,7 @@ export function ContentsMenu(props: { items: ContentsItem[] }) {
   return (
     <details ref={menu} data-component="contents-menu" on:toggle={holdOpenMenu}>
       <summary>
-        <span data-slot="label">{i18n.t("site.contents")}</span>
+        <span data-slot="label">{"Contents"}</span>
         <Chevron />
       </summary>
       <ul>
@@ -202,7 +202,7 @@ export function HeadingLink(props: { id: string; title: string; children?: JSX.E
         type="button"
         data-slot="heading-link"
         data-heading-id={props.id}
-        title={i18n.t("site.heading.copyLink")}
+        title={"Copy link to this section"}
         onClick={() => {
           void copyLink(props.id)
           history.replaceState(history.state, "", `#${props.id}`)
@@ -214,7 +214,7 @@ export function HeadingLink(props: { id: string; title: string; children?: JSX.E
         {props.children ?? props.title}
       </button>
       <span data-slot="heading-copied" aria-live="polite" data-pagefind-ignore>
-        {copied() ? i18n.t("changelog.share.copied") : ""}
+        {copied() ? "Link copied" : ""}
       </span>
     </>
   )

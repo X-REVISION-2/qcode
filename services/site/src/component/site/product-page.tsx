@@ -124,26 +124,26 @@ export function ProductPage(props: { slug: PageSlug }) {
       />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: language.route("/") },
-          { name: i18n.t("site.nav.product"), path: language.route("/product") },
+          { name: "Home", path: language.route("/") },
+          { name: "Product", path: language.route("/product") },
           { name: product().name, path: language.route(`/${props.slug}`) },
         ])}
       />
 
-      <nav data-component="breadcrumb" aria-label={i18n.t("site.breadcrumb")}>
+      <nav data-component="breadcrumb" aria-label={"Breadcrumb"}>
         <a href={language.route("/product")} link>
-          {i18n.t("site.nav.product")}
+          {"Product"}
         </a>
         <span aria-hidden="true">|</span>
         <span aria-current="page">{product().name}</span>
       </nav>
 
       {/* Fixed beside the GitHub mark in the top-right corner (product-page.css). */}
-      <nav data-component="product-cycle" aria-label={i18n.t("site.cycle.products")}>
+      <nav data-component="product-cycle" aria-label={"Other products"}>
         <a
           href={language.route(`/${neighbour(-1).slug}`)}
-          aria-label={i18n.t("site.cycle.previousProduct", { name: neighbour(-1).name })}
-          data-tip={i18n.t("site.cycle.previous", { name: neighbour(-1).name })}
+          aria-label={`Go to the previous product, ${String((neighbour(-1).name) ?? "{{name}}")}`}
+          data-tip={`Back to ${String((neighbour(-1).name) ?? "{{name}}")}`}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M10 4L6 8L10 12" stroke="currentColor" stroke-width="1" />
@@ -151,8 +151,8 @@ export function ProductPage(props: { slug: PageSlug }) {
         </a>
         <a
           href={language.route(`/${neighbour(1).slug}`)}
-          aria-label={i18n.t("site.cycle.nextProduct", { name: neighbour(1).name })}
-          data-tip={i18n.t("site.cycle.next", { name: neighbour(1).name })}
+          aria-label={`Go to the next product, ${String((neighbour(1).name) ?? "{{name}}")}`}
+          data-tip={`On to ${String((neighbour(1).name) ?? "{{name}}")}`}
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1" />
@@ -207,7 +207,7 @@ export function ProductPage(props: { slug: PageSlug }) {
           data-count={siteSettings.featureClipCount}
           data-media={productDetails[props.slug].showcaseMedia === false ? "none" : undefined}
         >
-          <h2 data-slot="sr-only">{i18n.t("site.product.features")}</h2>
+          <h2 data-slot="sr-only">{"Features"}</h2>
           <For each={showcase()}>
             {(row) => (
               <article data-slot="row">
@@ -270,7 +270,7 @@ export function ProductPage(props: { slug: PageSlug }) {
       <Show when={areas()}>
         {(filter) => (
           <section data-component="block" data-slot="product-changelog" data-section="changelog">
-            <h2 data-slot="label">{i18n.t("nav.changelog")}</h2>
+            <h2 data-slot="label">{"Changelog"}</h2>
             {/* Its own boundary, so the page (and the card growing into its hero) does not wait for
             GitHub's releases, which can take over a second. */}
             <Suspense>
@@ -280,7 +280,7 @@ export function ProductPage(props: { slug: PageSlug }) {
                   <div data-slot="body">
                     {/* No releases at all means GitHub failed; a product with none of its own is new. */}
                     <Show when={data()?.ok} fallback={<ChangelogUnavailable />}>
-                      <p data-slot="lead">{i18n.t("site.product.isNew", { name: product().name })}</p>
+                      <p data-slot="lead">{`${String((product().name) ?? "{{name}}")} is new. Its updates will appear here.`}</p>
                     </Show>
                   </div>
                 }
@@ -306,7 +306,7 @@ function SeeAll(props: { filter: string[] }) {
   const i18n = useI18n()
   return (
     <a href={language.route(`/changelog${changelogQuery({ filter: props.filter })}`)} data-slot="more">
-      {i18n.t("changelog.seeAll")}
+      {"See all updates"}
     </a>
   )
 }
