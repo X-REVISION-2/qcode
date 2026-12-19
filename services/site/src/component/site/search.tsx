@@ -93,8 +93,8 @@ export function SiteSearch(props: SiteSearchProps) {
         <button
           type="button"
           data-component="search-hint"
-          data-tip={i18n.t("site.search.label")}
-          aria-label={i18n.t("site.search.label")}
+          data-tip={"Search"}
+          aria-label={"Search"}
           aria-keyshortcuts="Meta+K Control+K /"
           aria-haspopup="dialog"
           aria-expanded={shown() ? "true" : "false"}

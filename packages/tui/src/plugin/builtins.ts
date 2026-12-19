@@ -1,6 +1,7 @@
 import HomeFooter from "../feature-plugins/home/footer"
 import PromptBtw from "../feature-plugins/prompt/btw"
 import PromptFooter from "../feature-plugins/prompt/footer"
+import SidebarActivity from "../feature-plugins/sidebar/activity"
 import SidebarContext from "../feature-plugins/sidebar/context"
 import SidebarFooter from "../feature-plugins/sidebar/footer"
 import SidebarLimit from "../feature-plugins/sidebar/limit"
@@ -18,6 +19,7 @@ export const builtins = [
   HomeFooter,
   PromptFooter,
   PromptBtw,
+  SidebarActivity,
   SidebarContext,
   SidebarLimit,
   SidebarMcp,

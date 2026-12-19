@@ -8,17 +8,21 @@ import { Project } from "@opencode/schema/project"
 import { Provider } from "@opencode/schema/provider"
 import { Event } from "@opencode/schema/event"
 import { SessionEvent } from "@opencode/schema/session-event"
+import { Session } from "@opencode/schema/session"
 import { ToolMode } from "@opencode/schema/session-stats"
 import { TokenUsage } from "@opencode/schema/token-usage"
 import { Database } from "../database/database.js"
 import { DatabaseBatch } from "../database/batch.js"
 import { EventTable } from "../event/sql.js"
 import { SessionMessageTable, SessionPartTable, SessionTable } from "./sql.js"
+import { SessionUsage } from "./usage.js"
 
 type Input = {
   readonly from?: number
   readonly to?: number
   readonly projectID?: Project.ID
+  readonly sessionID?: Session.ID
+  readonly catalog?: readonly Model.Info[]
   readonly timezone?: string
   readonly tools?: ToolMode
 }
@@ -59,6 +63,8 @@ type ModelAggregate = {
   steps: number
   tokens: Tokens
   cost: number
+  estimatedCost: number
+  unpricedTokens: number
 }
 
 type ToolAggregate = {
@@ -82,7 +88,11 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
   const db = (yield* Database.Service).db
   const to = input.to ?? Date.now()
   if (input.from !== undefined && input.from >= to) return yield* new InvalidRangeError({ from: input.from, to })
-  const project = input.projectID === undefined ? sql`` : sql`AND session.project_id = ${input.projectID}`
+  const scope = sql`
+    ${input.projectID === undefined ? sql`` : sql`AND session.project_id = ${input.projectID}`}
+    ${input.sessionID === undefined ? sql`` : sql`AND session.id = ${input.sessionID}`}
+  `
+  const prices = new Map(input.catalog?.map((model) => [`${model.providerID}/${model.id}`, model]))
   const from =
     input.from ??
     (yield* db
@@ -94,7 +104,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
         WHERE message.type IN ('user', 'assistant')
           AND message.time_created < ${to}
           AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
-          ${project}
+          ${scope}
       `,
       )
       .pipe(Effect.orDie))?.time ??
@@ -111,9 +121,43 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
     steps: 0,
     tokens: emptyTokens(),
     cost: 0,
+    estimatedCost: 0,
+    unpricedTokens: 0,
   }
   const toolTotals = { calls: 0, succeeded: 0, failed: 0, unfinished: 0 }
   const dateKey = makeDateKey(input.timezone)
+  const pricingCache = new Map<string, Model.Info["cost"] | undefined>()
+
+  function addUsage(model: Model.Ref | undefined, tokens: TokenUsage.Info, cost: number, at: number, steps: number) {
+    addTokens(totals.tokens, tokens)
+    totals.cost += cost
+    // Moving Claude model aliases are resolved by release date, so cache pricing per model/day.
+    const priceKey = model && `${model.providerID}/${model.id}:${Math.floor(at / 86_400_000)}`
+    if (model && priceKey && !pricingCache.has(priceKey)) {
+      pricingCache.set(priceKey, SessionUsage.apiPricing(prices, model.providerID, model.id, at))
+    }
+    const pricing = priceKey ? pricingCache.get(priceKey) : undefined
+    const estimatedCost = pricing ? SessionUsage.calculateCost(pricing, tokens) : 0
+    const unpricedTokens = pricing ? 0 : TokenUsage.total(tokens)
+    totals.estimatedCost += estimatedCost
+    totals.unpricedTokens += unpricedTokens
+    if (!model) return
+    const key = `${model.providerID}/${model.id}#${model.variant ?? ""}`
+    const aggregate = models.get(key) ?? {
+      model,
+      steps: 0,
+      tokens: emptyTokens(),
+      cost: 0,
+      estimatedCost: 0,
+      unpricedTokens: 0,
+    }
+    models.set(key, aggregate)
+    aggregate.steps += steps
+    aggregate.cost += cost
+    aggregate.estimatedCost += estimatedCost
+    aggregate.unpricedTokens += unpricedTokens
+    addTokens(aggregate.tokens, tokens)
+  }
 
   yield* Effect.forEach(
     ranges,
@@ -141,7 +185,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
             AND message.time_created >= ${range.from}
             AND message.time_created < ${range.to}
             AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
-            ${project}
+            ${scope}
         `,
         )
         .pipe(
@@ -157,27 +201,17 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
                 }
 
                 totals.steps++
-                const tokens = rowTokens(row)
-                addTokens(totals.tokens, tokens)
-                totals.cost += row.cost ?? 0
+                const model =
+                  row.providerID && row.modelID
+                    ? {
+                        providerID: Provider.ID.make(row.providerID),
+                        id: Model.ID.make(row.modelID),
+                        variant: row.variant ? Model.VariantID.make(row.variant) : undefined,
+                      }
+                    : undefined
+                addUsage(model, rowTokens(row), row.cost ?? 0, row.timeCreated, 1)
                 const day = dateKey(row.timeCreated)
                 activity.set(day, (activity.get(day) ?? 0) + 1)
-                if (!row.providerID || !row.modelID) return
-                const key = `${row.providerID}/${row.modelID}#${row.variant ?? ""}`
-                const model = models.get(key) ?? {
-                  model: {
-                    providerID: Provider.ID.make(row.providerID),
-                    id: Model.ID.make(row.modelID),
-                    variant: row.variant ? Model.VariantID.make(row.variant) : undefined,
-                  },
-                  steps: 0,
-                  tokens: emptyTokens(),
-                  cost: 0,
-                }
-                models.set(key, model)
-                model.steps++
-                model.cost += row.cost ?? 0
-                addTokens(model.tokens, tokens)
               })
             }),
           ),
@@ -203,7 +237,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
                 AND message.time_created < ${range.to}
                 AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
                 AND part.type = 'tool'
-                ${project}
+                ${scope}
               UNION ALL
               SELECT json_extract(content.value, '$.state.status') AS status
               FROM ${SessionMessageTable} AS message
@@ -215,7 +249,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
                 AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
                 AND json_array_length(message.data, '$.content') > 0
                 AND json_extract(content.value, '$.type') = 'tool'
-                ${project}
+                ${scope}
             )
             SELECT
               count(*) AS calls,
@@ -257,7 +291,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
             AND message.time_created < ${range.to}
             AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
             AND part.type = 'tool'
-            ${project}
+            ${scope}
           UNION ALL
           SELECT
             json_extract(content.value, '$.name') AS name,
@@ -276,7 +310,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
             AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
             AND json_array_length(message.data, '$.content') > 0
             AND json_extract(content.value, '$.type') = 'tool'
-            ${project}
+            ${scope}
         `,
           )
           .pipe(
@@ -309,7 +343,12 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
   const ids = yield* db
     .select({ id: SessionTable.id })
     .from(SessionTable)
-    .where(input.projectID === undefined ? undefined : eq(SessionTable.project_id, input.projectID))
+    .where(
+      and(
+        input.projectID === undefined ? undefined : eq(SessionTable.project_id, input.projectID),
+        input.sessionID === undefined ? undefined : eq(SessionTable.id, input.sessionID),
+      ),
+    )
     .all()
     .pipe(Effect.orDie)
   const events = (yield* Effect.forEach(
@@ -320,7 +359,7 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
     ),
     (batch) =>
       db
-        .select({ data: EventTable.data })
+        .select({ data: EventTable.data, created: EventTable.created })
         .from(EventTable)
         .where(
           and(
@@ -341,8 +380,8 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
   events.forEach((row) => {
     const decoded = decodeUsage(row.data)
     if (Option.isNone(decoded)) return
-    addTokens(totals.tokens, decoded.value.tokens)
-    totals.cost += decoded.value.cost
+    // Older compaction usage events have no model identity and are counted as unpriced.
+    addUsage(decoded.value.model, decoded.value.tokens, decoded.value.cost, row.created, 0)
   })
 
   const days = [...activity.entries()].sort(([a], [b]) => a.localeCompare(b))
@@ -354,6 +393,8 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
     steps: totals.steps,
     tokens: totals.tokens,
     cost: Money.USD.make(totals.cost),
+    estimatedCost: Money.USD.make(totals.estimatedCost),
+    unpricedTokens: totals.unpricedTokens,
     tools:
       toolMode === "none"
         ? { mode: toolMode }
@@ -378,7 +419,11 @@ export const get = Effect.fn("SessionStats.get")(function* (input: Input = {}) {
     activity: days.map(([date, steps]) => ({ date, steps })),
     models: [...models.values()]
       .sort((a, b) => TokenUsage.total(b.tokens) - TokenUsage.total(a.tokens))
-      .map((model) => ({ ...model, cost: Money.USD.make(model.cost) })),
+      .map((model) => ({
+        ...model,
+        cost: Money.USD.make(model.cost),
+        estimatedCost: Money.USD.make(model.estimatedCost),
+      })),
   }
 })
 

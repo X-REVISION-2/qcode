@@ -1,6 +1,7 @@
 export * as SessionRunner from "./index.js"
 
 import type { FileSystem } from "../../filesystem.js"
+import type { Model } from "@opencode/schema/model"
 import type { AIError } from "@opencode/ai/effect"
 import { Context, Data, Effect } from "effect"
 import { SessionSchema } from "../schema.js"
@@ -18,7 +19,10 @@ export type RunError =
   | Instructions.InitializationBlocked
   | FileSystem.DirectoryNotFoundError
 
-export type Continuation = { readonly step: number }
+export type Continuation = {
+  readonly step: number
+  readonly fallback?: { readonly ref: Model.Ref; readonly exhausted: readonly string[] }
+}
 
 export type DrainResult = Data.TaggedEnum<{
   Complete: {}

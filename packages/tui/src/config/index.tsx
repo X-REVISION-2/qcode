@@ -185,6 +185,13 @@ export const Info = Schema.Struct({
       }),
     }),
   ).annotate({ description: "Session transcript presentation settings" }),
+  fun: Schema.optional(
+    Schema.Struct({
+      claude_verbs: Schema.optional(Schema.Boolean).annotate({
+        description: "Use playful labels for thinking (on by default)",
+      }),
+    }),
+  ).annotate({ description: "Fun settings" }),
   tabs: Schema.optional(
     Schema.Struct({
       mode: Schema.optional(Schema.Literals(["auto", "on", "off"])).annotate({

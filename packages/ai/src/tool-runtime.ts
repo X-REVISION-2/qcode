@@ -1,3 +1,4 @@
+import { unavailableToolMessage } from "@opencode/util/tool-name"
 import { Effect } from "effect"
 import {
   LLMEvent,
@@ -27,7 +28,10 @@ export const dispatch = (tools: ReadonlyArray<Tool>, call: ToolCallPart): Effect
     return Effect.succeed(
       result(call, {
         type: "error",
-        value: `No tool named "${name}" is currently available. Please use a tool from the available tool list.`,
+        value: unavailableToolMessage(
+          name,
+          tools.map((item) => item.name),
+        ),
       }),
     )
   if (!tool.execute)

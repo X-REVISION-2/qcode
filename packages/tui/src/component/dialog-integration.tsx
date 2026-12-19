@@ -156,35 +156,38 @@ export function DialogIntegration(
         },
       }
     })
-    if (props.integrationID !== undefined || options.some((option) => option.value === "exo" && !option.disabled))
+    const provider = process.platform === "darwin" ? { id: "exo", name: "Exo" } : { id: "ollama", name: "Ollama" }
+    if (props.integrationID !== undefined || options.some((option) => option.value === provider.id && !option.disabled))
       return options
 
-    const exoAvailable = () =>
+    const modelsAvailable = () =>
       (data.location.model.list(location) ?? []).some(
-        (model) => model.providerID === "exo" && model.status !== "deprecated",
+        (model) => model.providerID === provider.id && model.status !== "deprecated",
       )
 
     return [
       {
-        title: "Exo",
-        value: "exo",
+        title: provider.name,
+        value: provider.id,
         description: "Local inference",
-        footer: exoAvailable() ? "Models available" : "Setup",
+        footer: modelsAvailable() ? "Models available" : "Setup",
         category: "Local",
         onSelect: () => {
-          if (exoAvailable()) {
-            dialog.replace(() => <DialogModel integrationID="exo" />)
+          if (modelsAvailable()) {
+            dialog.replace(() => <DialogModel integrationID={provider.id} />)
             return
           }
           dialog.replace(() => (
             <DialogAlert
-              title="Connect to Exo"
-              message="Start Exo and load a text model. qcode discovers models at 127.0.0.1:52415. Once available, choose one in /models."
+              title={`Connect to ${provider.name}`}
+              message={provider.id === "exo"
+                ? "Start Exo and load a text model. qcode discovers models at 127.0.0.1:52415. Once available, choose one in /models."
+                : "Install Ollama separately, start it, and run ollama pull <model>. Once qcode discovers the model at 127.0.0.1:11434, choose it in /models."}
             />
           ))
         },
       },
-      ...options.filter((option) => option.value !== "exo"),
+      ...options.filter((option) => option.value !== provider.id),
     ]
   })
 

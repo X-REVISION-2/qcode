@@ -83,15 +83,15 @@ export default function HexPanel(props: {
           </span>
           <div>
             <p data-slot="hex-title">{title()}</p>
-            <p data-slot="hex-body">{i18n.t("site.hexPromo.body")}</p>
+            <p data-slot="hex-body">{"Hex is free, open source dictation for Mac, Windows and Linux."}</p>
           </div>
           <div data-slot="hex-actions">
             <a data-slot="hex-get" href={hexUrl} target="_blank" rel="noopener" onClick={() => hide(false)}>
-              {i18n.t("site.hexPromo.get")} <ExternalArrow />
+              {"Get Hex"} <ExternalArrow />
               <NewTab />
             </a>
             <button type="button" data-slot="hex-later" onClick={() => hide()}>
-              {i18n.t("site.hexPromo.later")}
+              {"Maybe later"}
             </button>
           </div>
         </aside>
@@ -107,7 +107,7 @@ export default function HexPanel(props: {
           ref={panel}
           id="hex-promo"
           role="dialog"
-          aria-label={i18n.t("site.hexPromo.label")}
+          aria-label={"Hex, voice dictation"}
           data-slot="popover"
           data-explainer=""
           data-promo-panel=""
@@ -119,7 +119,7 @@ export default function HexPanel(props: {
         </section>
       }
     >
-      <Sheet name="hex" label={i18n.t("site.hexPromo.label")} control={(control) => (sheet = control)}>
+      <Sheet name="hex" label={"Hex, voice dictation"} control={(control) => (sheet = control)}>
         {section()}
       </Sheet>
     </Show>

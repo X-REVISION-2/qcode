@@ -1482,6 +1482,40 @@ test("configured app binding opens settings", async () => {
   expect(settings).toContain("Animations")
 })
 
+test.each([false, true])("Fun settings can disable default Claude verbs with new designs %s", async (newDesigns) => {
+  await using setup = await createAppFixture({
+    config: {
+      animations: false,
+      experimental: { "new-designs": newDesigns },
+      keybinds: { "opencode.settings": "f6" },
+    },
+  })
+  await setup.ready
+  await setup.waitForFrame((frame) => frame.includes("commands"))
+
+  setup.mockInput.pressKey("F6")
+  await setup.waitForFrame((frame) => frame.includes("Color mode"))
+  setup.mockInput.pressTab()
+  const initial = await setup.waitForFrame((frame) => frame.includes("Claude verbs"))
+  expect(initial).toMatch(/Claude verbs[^\n]*\bon\b/)
+  expect(initial).not.toContain("Color mode")
+
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((frame) => /Claude verbs[^\n]*\boff\b/.test(frame))
+  expect(setup.config().fun?.claude_verbs).toBe(false)
+
+  setup.mockInput.pressEscape()
+  await setup.waitForFrame((frame) => !frame.includes("Claude verbs"))
+  setup.mockInput.pressKey("F6")
+  await setup.waitForFrame((frame) => frame.includes("Color mode"))
+  setup.mockInput.pressTab()
+  await setup.waitForFrame((frame) => /Claude verbs[^\n]*\boff\b/.test(frame))
+
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((frame) => /Claude verbs[^\n]*\bon\b/.test(frame))
+  expect(setup.config().fun?.claude_verbs).toBe(true)
+})
+
 test("ctrl+c dismisses autocomplete and shell mode before exiting", async () => {
   await using setup = await createAppFixture()
   await setup.ready

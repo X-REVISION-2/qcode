@@ -82,7 +82,7 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
       const queries = recent().queries.map(
         (value): Row => ({
           result: {
-            item: { id: `query:${value}`, group: "Recent", title: value, context: i18n.t("site.search.label") },
+            item: { id: `query:${value}`, group: "Recent", title: value, context: "Search" },
             score: 0,
             title: [],
           },
@@ -134,10 +134,10 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
     setSearchAnnouncement(
       query().trim()
         ? count === 0
-          ? i18n.t("site.search.noResults")
+          ? "No results"
           : count === 1
-            ? i18n.t("site.search.result")
-            : i18n.t("site.search.results", { count })
+            ? "1 result"
+            : `${String((count) ?? "{{count}}")} results`
         : "",
     )
   })
@@ -266,8 +266,8 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
       const module = search()
       if (!module) return
       void navigator.clipboard.writeText(module.brandRules(i18n.t, language.route)).then(
-        () => setSearchAnnouncement(i18n.t("site.search.rulesCopied")),
-        () => setSearchAnnouncement(i18n.t("site.search.rulesFailed")),
+        () => setSearchAnnouncement("Brand rules copied"),
+        () => setSearchAnnouncement("Couldn't copy the brand rules"),
       )
     }
   }
@@ -430,7 +430,7 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
           data-design="searchStyle searchBackdrop searchMotion searchResults searchHint searchBlur searchDimLight searchDimDark searchTint searchSaturate searchBrightness searchPanelOpacity searchPanelBlur searchShadow"
           role="dialog"
           aria-modal="true"
-          aria-label={i18n.t("site.search.dialog")}
+          aria-label={"Search the site"}
           on:keydown={keys}
         >
           <div data-slot="field">
@@ -460,8 +460,8 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
               aria-controls={listID}
               aria-autocomplete="list"
               aria-activedescendant={rows().length ? optionID(active()) : undefined}
-              aria-label={i18n.t("site.search.label")}
-              placeholder={i18n.t("site.search.placeholder")}
+              aria-label={"Search"}
+              placeholder={"Search pages, docs and releases"}
               autocomplete="off"
               autocapitalize="off"
               spellcheck={false}
@@ -473,9 +473,9 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
             <button type="button" data-slot="close" tabIndex={-1} onClick={() => close()}>
               <span data-slot="esc">
                 <span aria-hidden="true">Esc</span>
-                <span data-slot="sr-only">{i18n.t("site.search.close")}</span>
+                <span data-slot="sr-only">{"Close search"}</span>
               </span>
-              <span data-slot="cancel">{i18n.t("common.cancel")}</span>
+              <span data-slot="cancel">{"Cancel"}</span>
             </button>
           </div>
           <div
@@ -483,9 +483,9 @@ export function SearchPalette(props: SiteSearchProps & { openOnMount?: SearchVia
             data-slot="results"
             id={listID}
             role="listbox"
-            aria-label={i18n.t("site.search.resultsLabel")}
+            aria-label={"Results"}
           >
-            <Show when={search()} fallback={<p data-slot="empty">{i18n.t("site.search.loading")}</p>}>
+            <Show when={search()} fallback={<p data-slot="empty">{"Loading…"}</p>}>
               <Show
                 when={rows().length > 0}
                 fallback={

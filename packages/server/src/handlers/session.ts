@@ -1,6 +1,7 @@
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
 import { SessionStats } from "@opencode/core/session/stats"
+import { ModelsDev } from "@opencode/core/models-dev"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
@@ -89,11 +90,14 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
             try: () => new Intl.DateTimeFormat("en-US", { timeZone: timezone }),
             catch: () => new InvalidRequestError({ message: `Invalid time zone: ${timezone}` }),
           })
+          const modelsDev = yield* ModelsDev.Service
           return {
             data: yield* SessionStats.get({
               from: ctx.query.from,
               to: ctx.query.to,
               projectID: ctx.query.project,
+              sessionID: ctx.query.session,
+              catalog: (yield* modelsDev.get()).flatMap((provider) => provider.models),
               timezone,
               tools: ctx.query.tools,
             }).pipe(

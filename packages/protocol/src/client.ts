@@ -67,6 +67,7 @@ export const groupNames = {
   "server.worktree": "worktree",
   "server.vcs": "vcs",
   "server.config": "config",
+  "server.qcode": "qcode",
 } as const
 
 // Experimental routes carry no compatibility promise, so the generated clients nest them under
@@ -102,6 +103,7 @@ export const deprecatedClientPaths = new Set([
   "session.stats",
   "session.wait",
   "usage.limits",
+  "usage.mistral",
   "voice.models",
   "voice.session",
 ])

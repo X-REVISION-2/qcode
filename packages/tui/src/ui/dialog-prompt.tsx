@@ -2,7 +2,7 @@ import { TextareaRenderable } from "@opentui/core"
 import { Keymap } from "../context/keymap"
 import { useTheme } from "../context/theme"
 import { DialogButtons, DialogFooter, DialogHeader, DialogLayout, useDialog, type DialogSize } from "./dialog"
-import { Show, createEffect, createSignal, onMount, type JSX } from "solid-js"
+import { Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js"
 import { Spinner } from "../component/spinner"
 import { useCursorStyle, useNewDesigns } from "../config"
 import { useRenderer } from "@opentui/solid"
@@ -28,7 +28,8 @@ export type DialogPromptProps = {
   busyText?: string
   actions?: DialogPromptAction[]
   onConfirm?: (value: string) => void
-  onCancel?: () => void
+  onCancel?: (value: string) => void
+  guardDismiss?: boolean
 }
 
 export function DialogPrompt(props: DialogPromptProps) {
@@ -96,13 +97,18 @@ export function DialogPrompt(props: DialogPromptProps) {
             renderer.clearSelection()
             return
           }
-          if (!props.busy) props.onCancel?.()
+          if (!props.busy) props.onCancel?.(textarea?.plainText ?? props.value ?? "")
         },
       },
     ],
   }))
 
   onMount(() => {
+    if (props.guardDismiss) {
+      onCleanup(dialog.guardDismiss(() => {
+        if (!props.busy) props.onCancel?.(textarea?.plainText ?? props.value ?? "")
+      }))
+    }
     dialog.setSize(props.size ?? "medium")
     setTimeout(() => {
       if (!textarea || textarea.isDestroyed) return
@@ -135,7 +141,9 @@ export function DialogPrompt(props: DialogPromptProps) {
           title={props.title}
           description={props.subtitle}
           onClose={() => {
-            if (!props.busy) (props.onCancel ?? dialog.clear)()
+            if (props.busy) return
+            if (props.onCancel) props.onCancel(textarea?.plainText ?? props.value ?? "")
+            else dialog.clear()
           }}
         />
       }

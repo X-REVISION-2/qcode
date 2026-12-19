@@ -5,6 +5,7 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Effect, JsonSchema, Option, Predicate, Schema } from "effect"
 import { toolExpression } from "@opencode/codemode"
 import { isRecord } from "@opencode/util/record"
+import { repairToolName } from "@opencode/util/tool-name"
 import { CodeModeTool } from "../codemode/tool.js"
 import { definition, normalizeContent } from "../tool/runtime.js"
 
@@ -36,7 +37,7 @@ export const Plugin = define({
       // call's own copy of its input, which execute.after receives, so a call that never runs leaves nothing behind.
       const notes = new WeakMap<
         object,
-        { readonly called: string; readonly tool: string; readonly expression: string; readonly aliased: boolean }
+        { readonly called: string; readonly tool: string; readonly expression: string; readonly renamed: boolean }
       >()
       yield* ctx.tool.hook("execute.before", (event) =>
         Effect.gen(function* () {
@@ -44,15 +45,22 @@ export const Plugin = define({
           // input is trivial, and the tools it calls are repaired normally.
           if (event.tool === "execute") return
           const tools = event.info ? [] : yield* ctx.tool.list()
+          const byName = new Map(
+            tools.flatMap((tool) => [[tool.id, tool] as const, [CodeModeTool.qualifiedName(tool), tool] as const]),
+          )
           const alias = aliases.get(event.tool)
-          const aliased = alias === undefined ? undefined : tools.find((tool) => tool.id === alias)
+          const aliased = alias === undefined ? undefined : byName.get(alias)
+          // A model that invented or garbled a name gets the closest registered tool, the same way its input is
+          // repaired. A program inside Code Mode calls exact names, and its own error is the better answer.
+          const repaired = event.codemode ? undefined : repairToolName(event.tool, byName.keys())
           // A call to a Code Mode tool at the top level runs as a Code Mode call; see Tool's snapshot.execute.
           const target =
-            aliased ?? tools.find((tool) => tool.id === event.tool || CodeModeTool.qualifiedName(tool) === event.tool)
+            aliased ?? byName.get(event.tool) ?? (repaired === undefined ? undefined : byName.get(repaired))
           const tool = event.info ?? target
           if (!tool) return
           const called = event.tool
           if (aliased) event.tool = aliased.id
+          else if (repaired) event.tool = repaired
           const schema = definition(tool, event.codemode).inputSchema
           if (schema.type === "object") event.input = repair(event.input, schema, schema, 0)
           if (!target || !isRecord(event.input)) return
@@ -62,7 +70,7 @@ export const Plugin = define({
             called,
             tool: target.id,
             expression: toolExpression(CodeModeTool.qualifiedName(target)),
-            aliased: aliased !== undefined,
+            renamed: aliased !== undefined || repaired !== undefined,
           })
         }),
       )
@@ -71,11 +79,11 @@ export const Plugin = define({
           const call = isRecord(event.input) ? notes.get(event.input) : undefined
           if (call === undefined) return
           const inProgram = event.codemode
-          if (!inProgram && !call.aliased) return
+          if (!inProgram && !call.renamed) return
           const note = `<tool-repair>\n${
             !inProgram
               ? `There is no "${call.called}" tool, so this ran as "${call.tool}". Call "${call.tool}" next time.`
-              : call.aliased
+              : call.renamed
                 ? `There is no "${call.called}" tool, so this ran inside execute as ${call.expression}(input). Call it there next time.`
                 : `${call.called} is a Code Mode tool, so this ran inside execute as ${call.expression}(input). Call it there next time.`
           }\n</tool-repair>`

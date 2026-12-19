@@ -170,6 +170,7 @@ export const { use: useSessionTabs, provider: SessionTabsProvider } = createSimp
           : data.session.get(session)?.outcome === "failed"
             ? ("error" as const)
             : ("activity" as const),
+        outcome: data.session.get(session)?.outcome,
         promptPulse: promptPulses()[session] ?? 0,
         attention: members.some((id) => (data.session.permission.list(id)?.length ?? 0) > 0)
           ? ("permission" as const)

@@ -13,6 +13,7 @@ import {
   TransportError,
   InvalidProviderOutputError,
   InvalidRequestError,
+  QuotaExceededError,
   RateLimitError,
   UnknownProviderError,
   type UserMessage,
@@ -51,6 +52,7 @@ import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { SessionUsage } from "@opencode/core/session/usage"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
 import { Plugin } from "@opencode/core/plugin"
@@ -62,6 +64,7 @@ import { QuestionTool } from "@opencode/core/tool/plugin/question"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
@@ -81,6 +84,7 @@ import { SkillInstructions } from "@opencode/core/skill/instructions"
 import { ReferenceInstructions } from "@opencode/core/reference/instructions"
 import { McpInstructions } from "@opencode/core/mcp/instructions"
 import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
+import { KnowledgeInstructions } from "@opencode/core/session/knowledge-instructions"
 import { ID, Model } from "@opencode/core/model"
 import { Location } from "@opencode/core/location"
 import { Provider } from "@opencode/core/provider"
@@ -147,12 +151,14 @@ const testModel = (id: string, limit: ModelLimit = defaultModelLimit) => {
 }
 const model = testModel("fake-model")
 const defaultSystem = SessionSystemPrompt.make([])
+const memoryNotice = KnowledgeInstructions.notice
 const identity = (providerID: string, id: string) =>
   ["# Your Model", `- Name: ${id}`, `- Provider ID: ${providerID}`, `- Model ID: ${id}`].join("\n")
 const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
 const replacementModel = testModel("replacement")
+const fallbackModel = LanguageModel.make({ id: "backup", provider: "alternate", route: AnthropicMessages.route })
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
 const unknownContextModel = testModel("unknown-context", { context: 0, output: 32_000 })
@@ -241,6 +247,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    goBackup: undefined as LanguageModel | undefined,
     compaction,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
@@ -365,7 +372,12 @@ const layer = Layer.unwrap(
       resolve: (session) =>
         state.modelResolveHook.pipe(
           Effect.map(() => {
-            const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
+            const selected =
+              session.model?.providerID === "alternate" && session.model.id === "backup"
+                ? fallbackModel
+                : session.model?.id === "replacement"
+                  ? replacementModel
+                  : state.currentModel
             return SessionRunnerModel.resolved(selected, {
               capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
               cost: [],
@@ -456,6 +468,16 @@ const layer = Layer.unwrap(
       Snapshot.node.replace(Snapshot.noopLayer),
       LayerNodePlatform.llmClient.replace(testLLM),
       SessionRunnerModel.node.replace(models),
+      ModelResolver.node.replace(
+        Layer.mock(ModelResolver.Service, {
+          goFailover: (current, id) =>
+            Effect.sync(() =>
+              id === "test-go-backup" && current.ref.providerID === "opencode-go" && state.goBackup
+                ? { ...current, model: state.goBackup }
+                : undefined,
+            ),
+        }),
+      ),
       InstructionBuiltIns.node.replace(systemContext),
       InstructionDiscovery.node.replace(instructionContext),
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
@@ -551,7 +573,7 @@ const layer = Layer.unwrap(
         Model.node.replace(promptModels),
         SessionExecution.node.replace(execution),
       ],
-    )
+    ).pipe(Layer.provideMerge(config))
   }),
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
 const it = testEffect(layer)
@@ -1852,14 +1874,14 @@ describe("SessionRunnerLLM", () => {
       const continued = s.requests.at(-1)
       if (!continued) throw new Error("Expected continuation request")
       expect(continued.messages[0]).toEqual(replacement[0])
-      expect(continued.system.map((part) => part.text)).toContain("Checkpoint instructions")
+      expect(continued.system.map((part) => part.text)).toContain(`${memoryNotice}\n\nCheckpoint instructions`)
       expect(systemTexts(continued)).toEqual(["Newest instructions"])
 
       const forked = yield* s.session.fork({ sessionID, before: after.id })
       yield* s.session.prompt({ sessionID: forked.id, text: "Fork prompt", resume: false })
       yield* s.session.resume(forked.id)
       expect(s.requests.at(-1)?.messages[0]).toEqual(replacement[0])
-      expect(s.requests.at(-1)?.system.map((part) => part.text)).toContain("Newest instructions")
+      expect(s.requests.at(-1)?.system.map((part) => part.text)).toContain(`${memoryNotice}\n\nNewest instructions`)
       expect(s.requests.at(-1)?.messages.filter((message) => message.role === "system")).toEqual([
         Message.system("Newest instructions"),
       ])
@@ -1909,7 +1931,11 @@ describe("SessionRunnerLLM", () => {
     yield* s.session.prompt({ sessionID: forked.id, text: "Forked", resume: false })
     yield* s.session.resume(forked.id)
 
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Latest context"])
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
+      defaultSystem,
+      fakeIdentity,
+      `${memoryNotice}\n\nLatest context`,
+    ])
     // Copied history keeps the frozen chronological update; no new update is emitted.
     expect(systemTexts(s.requests.at(-1)!)).toContain("Changed context")
     expect(systemTexts(s.requests.at(-1)!)).not.toContain("Latest context")
@@ -1972,7 +1998,11 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
 
     expect(s.requests).toHaveLength(1)
-    expect(s.requests[0]?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Initial context"])
+    expect(s.requests[0]?.system.map((part) => part.text)).toEqual([
+      defaultSystem,
+      fakeIdentity,
+      `${memoryNotice}\n\nInitial context`,
+    ])
     expect(messageRoles(s.requests[0])).toEqual(["user", "user"])
     // The projected row is authoritative: a missing row admits a fresh baseline
     // instead of rebuilding from durable events.
@@ -2016,8 +2046,8 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[0].messages).toHaveLength(1)
     expect(s.requests[1].messages.slice(0, 1)).toEqual([...s.requests[0].messages])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
     ])
     expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
     expect(s.requests[1]?.messages.at(1)?.content).toEqual([Expected.text("Changed context")])
@@ -2053,7 +2083,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
     const third = yield* s.runPrompt("Third")
     const before = s.requests.at(-1)?.system.map((part) => part.text)
-    expect(before).toEqual([defaultSystem, fakeIdentity, "Initial context"])
+    expect(before).toEqual([defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`])
 
     yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: third.id })
     yield* s.runPrompt("Fourth")
@@ -2072,7 +2102,11 @@ describe("SessionRunnerLLM", () => {
     yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: second.id })
     yield* s.runPrompt("Fourth")
 
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Latest context"])
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
+      defaultSystem,
+      fakeIdentity,
+      `${memoryNotice}\n\nLatest context`,
+    ])
     // The surviving "Changed context" update predates the fresh baseline and would contradict it.
     expect(messageRoles(s.requests.at(-1))).toEqual(["user", "user"])
     expect((yield* s.context).some((message) => message.type === "system")).toBe(false)
@@ -2124,7 +2158,9 @@ describe("SessionRunnerLLM", () => {
     })
     const select = (s: Scenario, agent: Agent.ID) => s.session.switchAgent({ sessionID, agent })
     const texts = (request: LLMRequest) =>
-      request.messages.flatMap((message) => message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])))
+      request.messages.flatMap((message) =>
+        message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])),
+      )
     const prompt = (request: LLMRequest | undefined) => request?.system.map((part) => part.text).join("\n") ?? ""
 
     scenario("puts a starting agent's instructions in the system prompt", function* (s) {
@@ -2299,7 +2335,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       expect.stringContaining("# Delegation"),
       gptIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
   })
 
@@ -2320,7 +2356,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       expect.stringContaining("# Delegation"),
       gptIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
   })
 
@@ -2340,7 +2376,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Build agent instructions",
       fakeIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
   })
 
@@ -2365,7 +2401,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Reviewer instructions",
       fakeIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
     expect((yield* s.messages)[0]).toMatchObject({ type: "assistant", agent: "reviewer" })
   })
@@ -2392,7 +2428,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Reviewer instructions",
       fakeIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
     expect((yield* s.messages)[0]).toMatchObject({ type: "assistant", agent: "reviewer" })
   })
@@ -2435,8 +2471,8 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nBuild skills\n\nInitial context`],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nBuild skills\n\nInitial context`],
     ])
     expect(systemTexts(s.requests[1])).toContainEqual(expect.stringContaining("Reviewer skills"))
   })
@@ -2458,7 +2494,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("First")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nBuild skills\n\nInitial context`],
     ])
   })
 
@@ -2477,7 +2513,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("First")
     expect(s.requests.map((request) => request.model)).toEqual([model])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
     ])
   })
 
@@ -2502,13 +2538,16 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[0]?.system.map((part) => part.text)).toEqual([
       defaultSystem,
       fakeIdentity,
-      ["Initial context", "", '<context key="deploy-target">', "production", "</context>"].join("\n"),
+      [`${memoryNotice}\n\nInitial context`, "", '<context key="deploy-target">', "production", "</context>"].join(
+        "\n",
+      ),
     ])
     // Each source stays keyed, so a provider can leave out what its own harness already supplies.
     // `testLLM` strips the empty Code Mode notice from the text only.
     expect(s.requests[0]?.system.at(-1)?.metadata?.experimental).toEqual({
       instructions: [
         expect.objectContaining({ key: "core/codemode" }),
+        { key: "qcode/knowledge", text: memoryNotice },
         { key: "test/context", text: "Initial context" },
         { key: "api/deploy-target", text: '<context key="deploy-target">\nproduction\n</context>' },
       ],
@@ -2598,9 +2637,9 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, replacementIdentity, `${memoryNotice}\n\nInitial context`],
     ])
     expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
     expect(s.requests[2]?.messages.filter((message) => message.role === "system")).toHaveLength(2)
@@ -2662,9 +2701,9 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, replacementIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, replacementIdentity, `${memoryNotice}\n\nInitial context`],
     ])
   })
 
@@ -2749,9 +2788,9 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
     ])
     expect(messageRoles(s.requests[2])).toEqual(["user", "system", "user"])
     expect(s.requests[2]?.messages.at(1)?.content).toEqual([Expected.text("Replacement context")])
@@ -4085,7 +4124,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[2]?.system.map((part) => part.text)).toEqual([
       defaultSystem,
       replacementIdentity,
-      "Initial context",
+      `${memoryNotice}\n\nInitial context`,
     ])
     expect(systemTexts(s.requests[2])).toContain("Changed during compaction")
     expect(userTexts(s.requests[2])[0]).toContain("<summary>\n## Objective\n- Overflow summary\n</summary>")
@@ -4334,7 +4373,11 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     // Compaction already moved current values into the new epoch before the unavailable read.
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Changed context"])
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
+      defaultSystem,
+      fakeIdentity,
+      `${memoryNotice}\n\nChanged context`,
+    ])
     expect(systemTexts(s.requests.at(-1)!)).not.toContain("Changed context")
   })
 
@@ -4469,8 +4512,8 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.map((request) => request.model)).toEqual([model, replacementModel])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, `${memoryNotice}\n\nInitial context`],
+      [defaultSystem, replacementIdentity, `${memoryNotice}\n\nInitial context`],
     ])
     expect(systemTexts(s.requests[1])).toContain("Replacement context")
   })
@@ -5711,7 +5754,7 @@ describe("SessionRunnerLLM", () => {
             error: {
               type: "tool.execution",
               message:
-                'No tool named "missing" is currently available. Please use a tool from the available tool list.',
+                'No tool named "missing" is currently available. Available tools: defect, echo, execute, storefail. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
             },
           },
         ),
@@ -6579,6 +6622,38 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
+  scenario("hands off on quota exhaustion with existing tool results and the same callable tools", function* (s) {
+    const config = yield* Config.Test
+    yield* config.setEntries([
+      ...(yield* config.entries()),
+      new Document({
+        type: "document",
+        info: new Info({
+          experimental: new ConfigExperimental.Info({ model_fallbacks: ["fake/fake-model", "alternate/backup"] }),
+        }),
+      }),
+    ])
+    yield* s.llm.push(
+      Stream.concat(
+        Stream.fromIterable([
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "before-quota", name: "echo", input: { text: "before handoff" } }),
+        ]),
+        Stream.fail(new AIError({ reason: new QuotaExceededError({ message: "Plan exhausted" }) })),
+      ),
+      TestLLM.toolCall("after-quota", "echo", { text: "after handoff" }),
+      TestLLM.text("Finished on fallback", "fallback-finished"),
+    )
+
+    yield* s.runPrompt("Run the tools")
+
+    expect(s.requests.map((request) => String(request.model.id))).toEqual(["fake-model", "backup", "backup"])
+    expect(s.requests[1]?.tools.map((tool) => tool.name)).toEqual(s.requests[0]?.tools.map((tool) => tool.name))
+    expect(s.requests[1]?.messages.map((message) => message.role)).toEqual(["user", "assistant", "tool"])
+    expect(JSON.stringify(s.requests[1]?.messages)).toContain("before handoff")
+    expect(s.executions).toEqual(["before handoff", "after handoff"])
+  })
+
   scenario("uses a larger provider retry-after delay", function* (s) {
     yield* s.admit("Retry rate limit")
     yield* s.llm.push(Stream.fail(rateLimited(5_000)))
@@ -7139,6 +7214,50 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.runPrompt("Do not retry").pipe(Effect.flip)).toBe(failure)
     expect(s.requests).toHaveLength(1)
     expect(yield* recordedEventTypes(sessionID)).not.toContain("session.retry.scheduled.1")
+  })
+
+  scenario("retries a Go quota refusal on the backup before trying a different model", function* (s) {
+    const config = yield* Config.Test
+    yield* config.setEntries([
+      ...(yield* config.entries()),
+      new Document({
+        type: "document",
+        info: new Info({
+          experimental: new ConfigExperimental.Info({
+            go_failover: "test-go-backup",
+            model_fallbacks: ["alternate/backup"],
+          }),
+        }),
+      }),
+    ])
+    s.currentModel = LanguageModel.make({ id: "go-model", provider: "opencode-go", route: OpenAIChat.route })
+    s.goBackup = LanguageModel.update(s.currentModel, { options: { headers: { "x-test-go-backup": "yes" } } })
+    yield* s.llm.push(
+      Stream.fail(
+        RequestExecutor.httpFailure({
+          message: "Go quota reached",
+          url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+          status: 429,
+          responseHeaders: {},
+          responseBody: JSON.stringify({ error: { type: "GoUsageLimitError" } }),
+        }),
+      ),
+      TestLLM.toolCall("go-backup-tool", "echo", { text: "backup tool" }),
+      TestLLM.text("Finished with the Go backup", "go-backup-finished"),
+    )
+    yield* s.runPrompt("Use the Go model")
+
+    expect(s.requests.map((request) => String(request.model.id))).toEqual(["go-model", "go-model", "go-model"])
+    expect(s.requests.map((request) => request.model.options?.headers?.["x-test-go-backup"])).toEqual([
+      undefined,
+      "yes",
+      "yes",
+    ])
+    expect(s.executions).toEqual(["backup tool"])
+
+    yield* s.llm.push(TestLLM.text("Back on the active key", "go-active-finished"))
+    yield* s.runPrompt("Use the active key again")
+    expect(s.requests.at(-1)?.model.options?.headers?.["x-test-go-backup"]).toBeUndefined()
   })
 
   scenario("records OpenCode Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {

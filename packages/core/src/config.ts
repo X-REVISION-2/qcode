@@ -5,6 +5,7 @@ import path from "path"
 import { isDeepStrictEqual } from "node:util"
 import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
 import { Context, Effect, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
 import { App } from "./app.js"
 import { Credential } from "./credential.js"
@@ -139,7 +140,7 @@ export const layer = (options?: Options) =>
       const updateLock = Semaphore.makeUnsafe(1)
       const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
       const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
-      const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
+      const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string, globalFile = false) {
         const errors: ParseError[] = []
         const input: unknown = parse(text, errors, { allowTrailingComma: true })
         if (errors.length) {
@@ -165,6 +166,21 @@ export const layer = (options?: Options) =>
         })
         if (result.type === "rejected") return
         const info = Option.getOrUndefined(decodeInfo(result.encoded))
+        // Switching providers or accounts can share session history with another service or workspace. Only user-level config opts in.
+        if (
+          !globalFile &&
+          info?.experimental &&
+          (info.experimental.model_fallbacks !== undefined || info.experimental.go_failover !== undefined)
+        ) {
+          return new Info({
+            ...info,
+            experimental: new ConfigExperimental.Info({
+              ...info.experimental,
+              model_fallbacks: undefined,
+              go_failover: undefined,
+            }),
+          })
+        }
         if (info) return info
         yield* Effect.logWarning("configuration normalization diagnostic", {
           source,
@@ -179,7 +195,12 @@ export const layer = (options?: Options) =>
         if (text === undefined) return
         references.add(filepath)
         const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
-        const info = yield* parseInfo(substituted, filepath)
+        const info = yield* parseInfo(
+          substituted,
+          filepath,
+          path.dirname(path.resolve(filepath)) === path.resolve(globalService.config) &&
+            ConfigDiscovery.names.includes(path.basename(filepath)),
+        )
         if (!info) return
         return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
       })
@@ -191,13 +212,15 @@ export const layer = (options?: Options) =>
         // Logging out drops the saved remote config, so the source supplies nothing until a fresh fetch succeeds.
         if (!variables) return yield* wellknown.clearCached(entry.origin).pipe(Effect.as([]))
         // A failed refresh keeps the last resolved config so remote providers and allowlists do not disappear.
-        const configs = yield* wellknown.resolve(entry, variables).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("failed to load wellknown config", { source: entry.origin, error }).pipe(
-              Effect.andThen(wellknown.cached(entry.origin)),
+        const configs = yield* wellknown
+          .resolve(entry, variables)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("failed to load wellknown config", { source: entry.origin, error }).pipe(
+                Effect.andThen(wellknown.cached(entry.origin)),
+              ),
             ),
-          ),
-        )
+          )
         return yield* Effect.forEach(configs, (config) =>
           ConfigVariable.substitute({
             type: "virtual",
@@ -467,6 +490,13 @@ export const layer = (options?: Options) =>
         ),
         Effect.forkScoped({ startImmediately: true }),
       )
+      yield* bus.subscribe(Event.Updated).pipe(
+        Stream.filter((event) => event.location === undefined),
+        Stream.runForEach(() =>
+          reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload global config", { cause }))),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
       yield* bus.subscribe(Credential.Event.Switched).pipe(
         Stream.filterEffect((event) =>
           wellknown.entries().pipe(
@@ -514,17 +544,31 @@ export const layer = (options?: Options) =>
             (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
           const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
           const updated = yield* Effect.try({
-            try: () =>
-              applyEdits(
-                text,
-                modify(text, ["shell"], patch.shell ?? undefined, {
-                  formattingOptions: { tabSize: 2, insertSpaces: true },
-                }),
-              ),
+            try: () => {
+              const options = { formattingOptions: { tabSize: 2, insertSpaces: true } }
+              const base =
+                patch.shell === undefined
+                  ? text
+                  : applyEdits(text, modify(text, ["shell"], patch.shell ?? undefined, options))
+              const order = patch.experimental?.model_fallbacks
+              const withOrder =
+                order === undefined
+                  ? base
+                  : applyEdits(base, modify(base, ["experimental", "model_fallbacks"], order, options))
+              const backup = patch.experimental?.go_failover
+              return backup === undefined
+                ? withOrder
+                : applyEdits(withOrder, modify(withOrder, ["experimental", "go_failover"], backup, options))
+            },
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
           yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
-          yield* requestReload
+          // Await the reload so a successful save can immediately be read back or used by a turn.
+          yield* reload().pipe(
+            Effect.provide(context),
+            Effect.mapError((cause) => new FSUtil.FileSystemError({ method: "config.update.reload", cause })),
+          )
+          yield* bus.publish(Event.Updated, {}, { global: true })
         },
         (effect) => updateLock.withPermit(effect),
       )

@@ -22,6 +22,22 @@ export const UsageGroup = HttpApiGroup.make("server.usage")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.get("usage.mistral", "/api/experimental/usage/mistral", {
+      query: LocationQuery,
+      success: Location.response(Schema.NullOr(UsageLimits.Mistral)),
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.usage.mistral",
+          summary: "Get Mistral budgets",
+          description:
+            "Experimental: may change without compatibility guarantees. Returns the API and Vibe budgets visible to the configured Mistral key.",
+        }),
+      ),
+  )
   .annotateMerge(
     OpenApi.annotations({
       title: "usage",

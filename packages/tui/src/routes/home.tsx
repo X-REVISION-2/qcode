@@ -21,7 +21,7 @@ const placeholder = {
   shell: ["ls -la", "git status", "pwd"],
 }
 
-export function Home() {
+export function Home(props: { playOpening: () => boolean }) {
   const route = useRouteData("home")
   const promptRef = usePromptRef()
   const [ref, setRef] = createSignal<PromptRef | undefined>()
@@ -97,7 +97,7 @@ export function Home() {
             setLogoWidth(this.width)
           }}
         >
-          <Logo />
+          <Logo playOpening={props.playOpening} />
         </box>
         <box height={1} flexShrink={0} />
         <Show when={dimensions().height >= 12}>

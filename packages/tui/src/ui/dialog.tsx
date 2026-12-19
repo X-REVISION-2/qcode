@@ -392,6 +392,7 @@ function init() {
   })
 
   let focus: Renderable | null
+  let dismissGuard: (() => void) | undefined
   function refocus() {
     setTimeout(() => {
       if (store.stack.length > 0) return
@@ -423,6 +424,7 @@ function init() {
             renderer.clearSelection()
             return
           }
+          if (dismissGuard) return dismissGuard()
           const current = store.stack.at(-1)
           current?.onClose?.()
           setStore("stack", store.stack.slice(0, -1))
@@ -438,6 +440,7 @@ function init() {
             renderer.clearSelection()
             return
           }
+          if (dismissGuard) return dismissGuard()
           const editor = renderer.currentFocusedEditor
           if (editor?.plainText) {
             if (editor instanceof InputRenderable) editor.value = ""
@@ -454,6 +457,16 @@ function init() {
   }))
 
   return {
+    guardDismiss(guard: () => void) {
+      dismissGuard = guard
+      return () => {
+        if (dismissGuard === guard) dismissGuard = undefined
+      }
+    },
+    dismiss() {
+      if (dismissGuard) return dismissGuard()
+      this.clear()
+    },
     clear() {
       for (const item of store.stack) {
         if (item.onClose) item.onClose()
@@ -538,7 +551,7 @@ export function DialogProvider(props: ParentProps) {
         }
       >
         <Show when={value.stack.length}>
-          <Dialog onClose={() => value.clear()} size={value.size} centered={value.centered}>
+          <Dialog onClose={() => value.dismiss()} size={value.size} centered={value.centered}>
             {/* Render each entry once: inserting the element function directly would re-run it, remounting
                 the dialog with fresh state, whenever a signal it reads at its root (e.g. a top-level <Show>) changes. */}
             <Show when={value.stack.at(-1)} keyed>

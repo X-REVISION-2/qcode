@@ -163,6 +163,7 @@ export const UsageRecorded = Event.durable({
   schema: {
     ...Base,
     source: Schema.Literals(["title", "compaction", "generate"]),
+    model: Model.Ref.pipe(optional),
     cost: Money.USD,
     tokens: TokenUsage.Info,
   },

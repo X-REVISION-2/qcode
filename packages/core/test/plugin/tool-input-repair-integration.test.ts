@@ -79,7 +79,9 @@ it.effect("repairs tool input before validating its original schema", () =>
           call: { type: "tool-call", id: "call-removed", name: "repairable", input: {} },
         })
         .pipe(Effect.flip)).message,
-    ).toBe('No tool named "repairable" is currently available. Please use a tool from the available tool list.')
+    ).toBe(
+      'No tool named "repairable" is currently available. Available tools: execute. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
+    )
   }),
 )
 
@@ -173,6 +175,46 @@ it.effect("runs a call to another harness's tool name as the matching tool and s
       call: { type: "tool-call", id: "call-reused", name: "shell", input: { command: "pwd" } },
     })
     expect(reused.content).toEqual([{ type: "text", text: "done" }])
+  }),
+)
+
+it.effect("repairs a tool name the model garbled and says which tool ran", () =>
+  Effect.gen(function* () {
+    const plugins = yield* Plugin.Service
+    const registry = yield* Tool.Service
+    const executed: unknown[] = []
+    yield* plugins.activate([
+      { ...ToolInputRepairPlugin.Plugin, revision: "1" },
+      {
+        id: "read-tool",
+        revision: "1",
+        effect: (ctx) =>
+          ctx.tool.transform((draft) =>
+            draft.add({
+              name: "read",
+              options: { codemode: false },
+              description: "Read",
+              input: Schema.Struct({ path: Schema.String }),
+              execute: (input) => Effect.sync(() => executed.push(input)).pipe(Effect.as({ content: "done" })),
+            }),
+          ),
+      },
+    ])
+    const snapshot = yield* registry.snapshot()
+    for (const [index, name] of ["Read", "reed"].entries()) {
+      const result = yield* snapshot.execute({
+        ...identity,
+        call: { type: "tool-call", id: `call-garbled-${index}`, name, input: { path: "a.ts" } },
+      })
+      expect(result.content).toEqual([
+        {
+          type: "text",
+          text: `<tool-repair>\nThere is no "${name}" tool, so this ran as "read". Call "read" next time.\n</tool-repair>`,
+        },
+        { type: "text", text: "done" },
+      ])
+    }
+    expect(executed).toEqual([{ path: "a.ts" }, { path: "a.ts" }])
   }),
 )
 

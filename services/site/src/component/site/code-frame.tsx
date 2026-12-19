@@ -74,17 +74,17 @@ export function CopyButton(props: { text: string; slot?: "code-copy" | "copy"; m
         data-funnel-copy="snippet"
         data-funnel-method={props.method}
         data-code={text()}
-        aria-label={i18n.t("site.code.copy")}
+        aria-label={"Copy code"}
         onClick={copy}
       >
         <span data-slot="copy-labels" aria-hidden="true">
-          <span data-label="idle">{i18n.t("site.action.copy")}</span>
-          <span data-label="copied">{i18n.t("site.action.copied")}</span>
-          <span data-label="failed">{i18n.t("site.code.failed")}</span>
+          <span data-label="idle">{"Copy"}</span>
+          <span data-label="copied">{"Copied"}</span>
+          <span data-label="failed">{"Failed"}</span>
         </span>
       </button>
       <span data-slot="sr-only" aria-live="polite">
-        {state() === "copied" ? i18n.t("site.code.copied") : state() === "failed" ? i18n.t("site.code.failedHint") : ""}
+        {state() === "copied" ? "Copied to clipboard" : state() === "failed" ? "Couldn't copy. Select the code instead." : ""}
       </span>
     </>
   )

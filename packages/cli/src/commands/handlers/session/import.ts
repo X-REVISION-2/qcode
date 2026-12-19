@@ -1,6 +1,7 @@
 import { OpenCode } from "@opencode/client"
 import { Service } from "@opencode/client/effect/service"
 import { Session } from "@opencode/schema/session"
+import { SessionMigration } from "@opencode/schema/session-migration"
 import { Effect, Option, Schema } from "effect"
 import { EOL } from "node:os"
 import path from "node:path"
@@ -22,10 +23,6 @@ export default Runtime.handler(
       catch: (cause) =>
         new Error(`Failed to read session data: ${cause instanceof Error ? cause.message : String(cause)}`),
     })
-    // The server validates the transcript, including exports written by earlier releases.
-    const data = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))(
-      text,
-    )
     const server = yield* ServerConnection.resolve()
     const client = OpenCode.make({
       baseUrl: server.endpoint.url,
@@ -36,6 +33,10 @@ export default Runtime.handler(
         location: { directory: path.resolve(Option.getOrElse(input.directory, () => process.cwd())) },
       }),
     )
+    const data = yield* Effect.try({
+      try: () => SessionMigration.parse(text, input.file, location.directory),
+      catch: (cause) => new Error(`Failed to parse session: ${cause instanceof Error ? cause.message : String(cause)}`),
+    })
     const response = yield* Effect.promise(() =>
       fetch(new URL("/api/experimental/session/import", server.endpoint.url), {
         method: "POST",

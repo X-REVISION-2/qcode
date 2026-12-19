@@ -17,7 +17,7 @@ export function GitHubLink(props: { owner: "corner" | "topbar" }) {
       rel="noopener"
       data-component="github-link"
       data-owner={props.owner}
-      aria-label={i18n.t("site.githubLabel")}
+      aria-label={"OpenCode on GitHub"}
     >
       <GitHubMark />
     </a>

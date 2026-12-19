@@ -30,7 +30,7 @@ export default function ChangelogRelease() {
   )
   const description = () => {
     const current = entry()
-    if (!current) return i18n.t("changelog.meta.description")
+    if (!current) return "Release notes for every OpenCode version, with the new features, improvements and fixes in the desktop app, terminal UI, mobile app and SDK."
     const text = current.summary || current.features[0]?.title || current.title
     const plain = withoutColons(text.replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"))
     // Search results show 140 to 160 characters: a short summary gets a line about the release, and
@@ -62,12 +62,12 @@ export default function ChangelogRelease() {
       <Link
         rel="alternate"
         type="application/rss+xml"
-        title={i18n.t("changelog.title")}
+        title={"OpenCode | Changelog and release notes for every version"}
         href={language.route("/changelog.xml")}
       />
-      <nav data-slot="entry-nav" aria-label={i18n.t("changelog.hero.title")}>
+      <nav data-slot="entry-nav" aria-label={"Changelog"}>
         <a href={language.route("/changelog")}>
-          <span data-slot="arrow-back">←</span> {i18n.t("changelog.entry.back")}
+          <span data-slot="arrow-back">←</span> {"All updates"}
         </a>
       </nav>
 
@@ -79,9 +79,9 @@ export default function ChangelogRelease() {
               fallback={
                 <>
                   <HttpStatusCode code={entryStatus(current())} />
-                  <Title>{i18n.t("changelog.title")}</Title>
+                  <Title>{"OpenCode | Changelog and release notes for every version"}</Title>
                   <section data-component="hero">
-                    <PageTitle title={i18n.t("changelog.hero.title")} />
+                    <PageTitle title={"Changelog"} />
                     <Show when={current().ok} fallback={<ChangelogUnavailable />}>
                       <p>{i18n.t("changelog.entry.notFound", { tag: params.tag ?? "" })}</p>
                     </Show>
@@ -113,19 +113,19 @@ export default function ChangelogRelease() {
                   />
                   <JsonLd
                     data={breadcrumbData([
-                      { name: i18n.t("nav.home"), path: "/" },
-                      { name: i18n.t("changelog.hero.title"), path: language.route("/changelog") },
+                      { name: "Home", path: "/" },
+                      { name: "Changelog", path: language.route("/changelog") },
                       { name: item().releases[0].tag, path: language.route(entryPath(item())) },
                     ])}
                   />
                   <section data-component="block" data-slot="timeline">
                     <ChangelogTimeline entries={[item()]} level={1} limit={Infinity} />
-                    <nav data-component="changelog-neighbours" aria-label={i18n.t("changelog.pages.label")}>
+                    <nav data-component="changelog-neighbours" aria-label={"More updates"}>
                       <Show when={current().newer}>
                         {(newer) => (
                           <a href={language.route(`/changelog/${newer().tag}`)} rel="prev">
                             <span data-slot="kicker">
-                              <span data-slot="arrow-back">←</span> {i18n.t("changelog.entry.newer")} · {newer().tag}
+                              <span data-slot="arrow-back">←</span> {"Newer"} · {newer().tag}
                             </span>
                             <span data-slot="title">{newer().title.replace(/`/g, "")}</span>
                           </a>
@@ -135,7 +135,7 @@ export default function ChangelogRelease() {
                         {(older) => (
                           <a href={language.route(`/changelog/${older().tag}`)} rel="next" data-slot="older">
                             <span data-slot="kicker">
-                              {older().tag} · {i18n.t("changelog.entry.older")} <span data-slot="arrow-forward">→</span>
+                              {older().tag} · {"Older"} <span data-slot="arrow-forward">→</span>
                             </span>
                             <span data-slot="title">{older().title.replace(/`/g, "")}</span>
                           </a>

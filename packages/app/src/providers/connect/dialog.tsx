@@ -255,8 +255,9 @@ export const DialogConnectProvider: Component<{
                   directory={props.directory}
                   onSelect={controller.select}
                   onPrepare={holdFocus}
-                  onExo={qcode ? () => void dialog.show(
-                    () => <QcodeModels initialTab="exo" selection={props.selection} />,
+                  localProvider={qcode ? (qcode.mlx ? exoProvider : ollamaProvider) : undefined}
+                  onLocalProvider={qcode ? () => void dialog.show(
+                    () => <QcodeModels initialTab="local" selection={props.selection} />,
                   ) : undefined}
                 />
               }
@@ -290,12 +291,14 @@ const providerNote = (id: string) => {
 }
 
 const exoProvider: IntegrationInfo = { id: "exo", name: "Exo", methods: [], connections: [] }
+const ollamaProvider: IntegrationInfo = { id: "ollama", name: "Ollama", methods: [], connections: [] }
 
 function ProviderPicker(props: {
   directory?: string
   onSelect: (provider: string) => void
   onPrepare?: () => void
-  onExo?: () => void
+  localProvider?: IntegrationInfo
+  onLocalProvider?: () => void
 }) {
   const integrations = useIntegrations(() => props.directory)
   const language = useLanguage()
@@ -309,7 +312,10 @@ function ProviderPicker(props: {
 
   // Integrations that only read environment variables have nothing to connect from here.
   const environmentOnly = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0
-  const exoShortcut = () => !!props.onExo && !integrations.list().some((row) => row.id === "exo" && !environmentOnly(row))
+  const localShortcut = () => {
+    const provider = props.localProvider
+    if (provider && !integrations.list().some((row) => row.id === provider.id && !environmentOnly(row))) return provider
+  }
 
   // MCP servers are connected and managed from the MCP dialog, not here. OpenCode Go connects through OpenCode, so
   // it's only listed for people who already saved a Go key.
@@ -317,7 +323,8 @@ function ProviderPicker(props: {
     const query = store.filter.trim().toLowerCase()
 
     const rows = integrations.list().filter((row) => row.metadata?.source !== "mcp")
-    const offered = exoShortcut() ? [...rows.filter((row) => row.id !== "exo"), exoProvider] : rows
+    const shortcut = localShortcut()
+    const offered = shortcut ? [...rows.filter((row) => row.id !== shortcut.id), shortcut] : rows
     return offered
       .filter((row) => row.id !== "opencode-go" || row.connections.some((item) => item.type === "credential"))
       .filter((row) => !query || `${row.id} ${row.name}`.toLowerCase().includes(query))
@@ -349,7 +356,7 @@ function ProviderPicker(props: {
     { title: language.t("dialog.provider.group.services"), items: services },
   ]
 
-  const disabled = (row: IntegrationInfo) => row !== exoProvider && environmentOnly(row)
+  const disabled = (row: IntegrationInfo) => row !== localShortcut() && environmentOnly(row)
 
   const rows = createMemo(() => [...connected(), ...popular(), ...services()].filter((row) => !disabled(row)))
 
@@ -359,7 +366,7 @@ function ProviderPicker(props: {
   onMount(() => search?.focus({ preventScroll: true }))
 
   const connect = (provider: string) => {
-    if (provider === "exo" && exoShortcut()) return props.onExo?.()
+    if (provider === localShortcut()?.id) return props.onLocalProvider?.()
     props.onPrepare?.()
     props.onSelect(provider)
   }

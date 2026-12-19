@@ -73,6 +73,7 @@ type CycleResult = {
 }
 
 type RunFooterOptions = {
+  demo?: boolean
   directory: () => string
   findFiles: (query: string) => Promise<string[]>
   agents: RunAgent[]
@@ -330,6 +331,7 @@ export class RunFooter implements FooterApi {
           get children() {
             return createComponent(RunFooterView, {
               directory: options.directory,
+              demo: options.demo,
               state: footer.state,
               startup: footer.startup,
               view: footer.view,
@@ -758,7 +760,7 @@ export class RunFooter implements FooterApi {
     const height = Math.max(
       1,
       Math.min(
-        desired + (this.startup() ? 1 : 0),
+        desired + (this.startup() ? 1 : 0) + (this.options.demo ? 1 : 0),
         this.renderer.terminalHeight - (type === "prompt" && route === "composer" ? 1 : 0),
       ),
     )

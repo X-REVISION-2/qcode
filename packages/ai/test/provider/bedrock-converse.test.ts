@@ -1099,7 +1099,7 @@ describe("Bedrock Converse route", () => {
       expect(dispatched.result).toEqual({
         type: "error",
         value:
-          'No tool named "browser.tabs.open" is currently available. Please use a tool from the available tool list.',
+          'No tool named "browser.tabs.open" is currently available. Did you mean "browser_tabs_open"? Available tools: browser_tabs_open. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
       })
 
       const prepared = yield* compileRequest(

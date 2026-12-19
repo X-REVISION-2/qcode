@@ -1,7 +1,7 @@
 // The static pages' only script (src/static/render.tsx). The pages are plain HTML rendered from the
 // site's components, with no hydration; this drives them with listeners delegated from the document,
 // keyed on the attributes those components render, and loads the rest on intent: search, the Markdown
-// view, the orb's pop-up, the logo menu, and each island's code (islands.ts). The not-found page has
+// view, the logo menu, and each island's code (islands.ts). The not-found page has
 // none of the site's frame (Site): its arcade island brings its own, search and tooltips included
 // (arcade/chrome.tsx), so it gets the islands only.
 import { Funnel } from "~/lib/funnel"
@@ -41,11 +41,6 @@ function startShell() {
   const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 1500))
   // window.opencode and its hint for developers who open DevTools (lib/console-stub.ts).
   idle(() => installConsoleStub())
-  // The corner orb, after the page.
-  addEventListener("load", () => idle(() => void import("./overlays/orb").then((module) => module.default())), {
-    once: true,
-  })
-
   // Search: ⌘K, Ctrl+K or "/" (when not typing). ⌘ or Ctrl on its own starts loading the palette, so a
   // fast ⌘K finds results; once it is in the page it handles the shortcut itself, and a shortcut pressed
   // while it loads opens it as it arrives.

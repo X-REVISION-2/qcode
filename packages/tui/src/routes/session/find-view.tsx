@@ -33,6 +33,8 @@ export function FindBar(props: {
   index: number
   count: number
   focus: number
+  sensitive: boolean
+  onToggleCase: () => void
   onInput: (value: string) => void
   onMove: (delta: 1 | -1) => void
   onClose: () => void
@@ -52,6 +54,7 @@ export function FindBar(props: {
     commands: [
       { bind: "return,down", title: "Next match", group: "Find", run: () => props.onMove(1) },
       { bind: "shift+return,up", title: "Previous match", group: "Find", run: () => props.onMove(-1) },
+      { bind: "ctrl+t", title: "Toggle match case", group: "Find", run: props.onToggleCase },
       { bind: "escape", title: "Close find", group: "Find", run: props.onClose },
     ],
   }))
@@ -105,6 +108,7 @@ export function FindBar(props: {
                   {props.count ? `${props.index + 1} of ${props.count}` : "No matches"}
                 </span>
               </Show>
+              <span style={{ fg: theme.text.muted }}>{props.sensitive ? " · Match case on" : " · Match case off"}</span>
             </text>
           </box>
         </box>
@@ -124,6 +128,7 @@ export function FindBar(props: {
       </box>
       {/* The keys sit where the prompt's footer shows its shortcuts. */}
       <box width="100%" height={1} flexDirection="row" justifyContent="flex-end" gap={2}>
+        <text fg={theme.text.base} wrapMode="none" flexShrink={0}>ctrl+t <span style={{ fg: theme.text.muted }}>case</span></text>
         <Show when={dimensions().width >= 50}>
           <text fg={theme.text.base} wrapMode="none" flexShrink={0}>
             enter <span style={{ fg: theme.text.muted }}>next</span>

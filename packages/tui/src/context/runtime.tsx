@@ -9,6 +9,7 @@ export type TuiApp = Readonly<{
   name: string
   version: string
   channel: string
+  demo?: boolean
   /** The current release's highlights, embedded only in stable release builds. */
   highlights?: ReadonlyArray<TuiHighlight>
 }>

@@ -70,15 +70,15 @@ export function ExtensionPage(props: { slug: ExtensionSlug; path?: string }) {
       />
       <JsonLd
         data={breadcrumbData([
-          { name: i18n.t("nav.home"), path: language.route("/") },
-          { name: i18n.t("site.nav.product"), path: language.route("/product") },
+          { name: "Home", path: language.route("/") },
+          { name: "Product", path: language.route("/product") },
           { name: extension().name, path: language.route(path()) },
         ])}
       />
 
-      <nav data-component="breadcrumb" aria-label={i18n.t("site.breadcrumb")}>
+      <nav data-component="breadcrumb" aria-label={"Breadcrumb"}>
         <a href={language.route("/product")} link>
-          {i18n.t("site.nav.product")}
+          {"Product"}
         </a>
         <span aria-hidden="true">|</span>
         <span aria-current="page">{extension().name}</span>
@@ -86,11 +86,11 @@ export function ExtensionPage(props: { slug: ExtensionSlug; path?: string }) {
 
       {/* Fixed beside the GitHub mark in the top-right corner (product-page.css). */}
       <Show when={extensionPages.length > 1 && !data().product}>
-        <nav data-component="product-cycle" aria-label={i18n.t("site.cycle.extensions")}>
+        <nav data-component="product-cycle" aria-label={"Other extensions"}>
           <a
             href={language.route(`/extensions/${neighbour(-1).slug}`)}
-            aria-label={i18n.t("site.cycle.previousExtension", { name: neighbour(-1).name })}
-            data-tip={i18n.t("site.cycle.previous", { name: neighbour(-1).name })}
+            aria-label={`Go to the previous extension, ${String((neighbour(-1).name) ?? "{{name}}")}`}
+            data-tip={`Back to ${String((neighbour(-1).name) ?? "{{name}}")}`}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M10 4L6 8L10 12" stroke="currentColor" stroke-width="1" />
@@ -98,8 +98,8 @@ export function ExtensionPage(props: { slug: ExtensionSlug; path?: string }) {
           </a>
           <a
             href={language.route(`/extensions/${neighbour(1).slug}`)}
-            aria-label={i18n.t("site.cycle.nextExtension", { name: neighbour(1).name })}
-            data-tip={i18n.t("site.cycle.next", { name: neighbour(1).name })}
+            aria-label={`Go to the next extension, ${String((neighbour(1).name) ?? "{{name}}")}`}
+            data-tip={`On to ${String((neighbour(1).name) ?? "{{name}}")}`}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1" />
@@ -122,7 +122,7 @@ export function ExtensionPage(props: { slug: ExtensionSlug; path?: string }) {
               <Show when={data().store}>
                 {(store) => (
                   <a href={store()} target="_blank" rel="noopener" data-component="site-button">
-                    {i18n.t("site.action.addToChrome")}
+                    {"Add to Chrome"}
                     <NewTab />
                   </a>
                 )}
@@ -134,7 +134,7 @@ export function ExtensionPage(props: { slug: ExtensionSlug; path?: string }) {
                 data-component="site-button"
                 data-variant="neutral"
               >
-                {i18n.t("site.action.viewSource")}
+                {"View source"}
                 <NewTab />
               </a>
             </div>

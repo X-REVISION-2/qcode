@@ -31,6 +31,20 @@ The terminal interface is implemented in `packages/tui/src/component/dialog-mlx-
 
 Provider implementations are in `packages/core/src/plugin/provider/exo.ts` and `mlx.ts`, registered in `packages/core/src/plugin/provider.ts`. Shared model search and constants are in `packages/util/src/qcode-mlx.ts`.
 
+## Tool calls that name no tool
+
+- A call to a tool that does not exist no longer answers with "Please use a tool from the available tool list". The error names the tools the request actually offered and asks the model to continue the task with one of them, instead of stopping to apologise and ask the user what to do. Weaker local models (Exo, MLX) do that after inventing a name such as `skip`; cloud models usually recover from either wording.
+- Before failing, a garbled name is repaired the way a garbled input already is: case and separators are ignored, a dropped namespace is restored, and a one-or-two character typo is accepted only when no other tool is as close. The repaired call runs, and its result starts with a `<tool-repair>` note naming the tool that ran so the model learns the right name.
+
+The helpers are `repairToolName` and `unavailableToolMessage` in `packages/util/src/tool-name.ts`. The repair runs in `packages/core/src/plugin/tool-input-repair.ts`; the error is built in `packages/core/src/tool.ts` and `packages/ai/src/tool-runtime.ts`.
+
+## Memory notice in context
+
+- Every root session's system prompt now says that the project has a qcode knowledge vault of saved memories and earlier session notes, and that nothing from it is in context unless the person attaches a document. It asks the assistant to say which memory would help when project history matters, instead of guessing or claiming to remember.
+- The notice is a fixed few lines. It lists no memories and reads no vault files, so the vault costs context only when the person attaches a memory to a message. Subagents leave it out because the person cannot attach a document to them.
+
+The text and its instruction source are in `packages/core/src/session/knowledge-instructions.ts`, combined in `packages/core/src/session/context.ts`. A test in `packages/core/test/tool-model-policy.test.ts` covers the root and subagent cases.
+
 ## Desktop local-model flow
 
 The qcode desktop development interface adds a **Local models** dialog with MLX and Exo tabs. The MLX tab searches Hugging Face and starts the selected model. The Exo tab lists discovered Exo models and allows selection. The dialog reports loading, cancellation, startup errors, and the active model.

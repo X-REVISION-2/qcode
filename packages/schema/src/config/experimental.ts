@@ -6,7 +6,16 @@ import { ConfigFlag } from "./flag.js"
 import { ConfigModel } from "./model.js"
 import { ConfigPolicy } from "./policy.js"
 
+export const ModelFallbacks = Schema.Array(ConfigModel.Short)
+
 export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
+  go_failover: Schema.NullOr(Schema.String).pipe(optional).annotate({
+    description: "Saved OpenCode Go connection ID to try when the active Go key reaches its quota. Set null to disable.",
+  }),
+  model_fallbacks: ModelFallbacks.pipe(optional).annotate({
+    description:
+      "Ordered model references to try when the selected model runs out of quota. An empty list disables fallback.",
+  }),
   portable_shell_scanner: Schema.Boolean.pipe(optional).annotate({
     description: "Deprecated: the built-in shell permission scanner is now always enabled.",
   }),

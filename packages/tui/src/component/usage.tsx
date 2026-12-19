@@ -1,6 +1,20 @@
 import type { ModelInfo, SessionMessageAssistant } from "@opencode/client"
-import { TextAttributes } from "@opentui/core"
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
+import { SessionStats } from "@opencode/schema/session-stats"
+import { openUrl } from "@opencode/util/open"
+import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js"
+import { useClient } from "../context/client"
 import { useData } from "../context/data"
 import { Keymap } from "../context/keymap"
 import { useLocal } from "../context/local"
@@ -67,7 +81,136 @@ export function limitLabel(usage: ModelUsage | undefined, model: ModelInfo) {
   return { text: `${formatDollars(usage.left)} left`, danger: level === "out" }
 }
 
-/** `/usage`: the models the workspace limits, with what each has left. */
+export function DialogProviderUsage() {
+  const client = useClient()
+  const data = useData()
+  const location = useLocation()
+  const dialog = useDialog()
+  const theme = useTheme().surface("dialog")
+  const [result] = createResource(() =>
+    client.api.experimental.session
+      .stats(
+        { from: Date.now() - SessionStats.providerUsageWindow, tools: "none" },
+        { signal: AbortSignal.timeout(15_000) },
+      )
+      .then(
+        (stats) => stats.models,
+        () => null,
+      ),
+  )
+  const [mistral] = createResource(() =>
+    client.api.experimental.usage
+      .mistral({ location: location.ref ?? data.location.default() }, { signal: AbortSignal.timeout(12_000) })
+      .then(
+        (response) => response.data,
+        () => undefined,
+      ),
+  )
+  const names = createMemo(
+    () =>
+      new Map(
+        (data.location.provider.list(location.ref ?? data.location.default()) ?? []).map((provider) => [
+          provider.id,
+          provider.name,
+        ]),
+      ),
+  )
+  const rows = createMemo(() => SessionStats.providerUsage(result() ?? []))
+  const number = new Intl.NumberFormat()
+  const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 4 })
+
+  let scroll: ScrollBoxRenderable | undefined
+  const openLimits = () => dialog.replace(() => <DialogUsage />)
+  const mistralBilling = "https://admin.mistral.ai/organization/billing"
+  const openMistral = () => {
+    void openUrl(mistralBilling).catch(() => undefined)
+  }
+  Keymap.createLayer(() => ({
+    mode: "modal",
+    commands: [
+      { bind: "return", title: "OpenCode limits", group: "Dialog", run: openLimits },
+      { bind: "m", title: "Open Mistral billing", group: "Dialog", run: openMistral },
+      { bind: "escape", title: "Close usage", group: "Dialog", run: () => dialog.clear() },
+      { bind: "up", title: "Scroll usage up", group: "Dialog", run: () => scroll?.scrollBy(-1) },
+      { bind: "down", title: "Scroll usage down", group: "Dialog", run: () => scroll?.scrollBy(1) },
+    ],
+  }))
+
+  return (
+    <DialogLayout
+      header={<DialogHeader title="Provider usage" onClose={() => dialog.clear()} />}
+      footer={{ actions: { primary: [{ title: "OpenCode limits", key: "enter", onTrigger: openLimits }] } }}
+    >
+      <Link href={mistralBilling} fg={theme.text.base} wrapMode="word">
+        M · Open Mistral billing to check monthly usage and spending cap
+      </Link>
+      <Switch>
+        <Match when={mistral.loading}>
+          <text fg={theme.text.muted}>Loading Mistral budgets…</text>
+        </Match>
+        <Match when={mistral()}>
+          {(budget) => (
+            <For each={["api", "vibe"] as const}>
+              {(kind) => {
+                const amount = () => budget()[kind]
+                const balance = (value: number) => {
+                  const currency = amount().currency
+                  return currency
+                    ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value)
+                    : number.format(value)
+                }
+                return (
+                  <text fg={theme.text.base} wrapMode="word">
+                    Mistral {kind === "api" ? "API" : "Vibe"} · {balance(amount().remaining)} of{" "}
+                    {balance(amount().total)} left · Resets {formatReset(amount().resetsAt)}
+                  </text>
+                )
+              }}
+            </For>
+          )}
+        </Match>
+        <Match when={mistral() === null}>
+          <text fg={theme.text.muted} wrapMode="word">
+            Connect Mistral to check your budget in qcode.
+          </text>
+        </Match>
+        <Match when={true}>
+          <text fg={theme.text.muted} wrapMode="word">
+            Couldn’t load budgets with this key. Check Mistral Billing.
+          </text>
+        </Match>
+      </Switch>
+      <text fg={theme.text.muted} wrapMode="word">
+        Last 30 days across projects · Recorded tokens and estimated costs
+      </text>
+      <Switch>
+        <Match when={result.loading}>
+          <text fg={theme.text.muted}>Loading…</text>
+        </Match>
+        <Match when={result() === null}>
+          <text fg={theme.text.feedback.error.base}>Could not load provider usage. Reopen /usage to retry.</text>
+        </Match>
+        <Match when={rows().length === 0}>
+          <text fg={theme.text.muted}>No provider usage recorded.</text>
+        </Match>
+        <Match when={true}>
+          <scrollbox ref={(value) => (scroll = value)} maxHeight={10}>
+            <For each={rows()}>
+              {(row) => (
+                <text fg={theme.text.base} wrapMode="word">
+                  {names().get(row.providerID) ?? row.providerID} · {number.format(row.tokens)} tokens ·{" "}
+                  {money.format(row.cost)}
+                </text>
+              )}
+            </For>
+          </scrollbox>
+        </Match>
+      </Switch>
+    </DialogLayout>
+  )
+}
+
+/** The models the workspace limits, with what each has left. */
 export function DialogUsage() {
   const limits = useUsageLimits()
   const dialog = useDialog()
@@ -215,6 +358,7 @@ export function useUsageAlerts(sessionID: () => string) {
   const local = useLocal()
   const toast = useToast()
   const keymap = Keymap.use()
+  const dialog = useDialog()
   const limits = useUsageLimits()
   onCleanup(
     data.on("session.execution.succeeded", (event) => {
@@ -246,7 +390,7 @@ export function useUsageAlerts(sessionID: () => string) {
       title: `Running low on ${model.name}`,
       message: `${formatDollars(usage.left)} left · resets ${formatReset(usage.resetsAt)}`,
       variant: "warning",
-      action: { label: "View usage", run: () => keymap.dispatch("usage.show") },
+      action: { label: "View usage", run: () => dialog.replace(() => <DialogUsage />) },
     })
   })
 }

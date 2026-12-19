@@ -21,6 +21,7 @@ export class UnavailableError extends Schema.TaggedError<UnavailableError>()("Us
 
 export interface Interface {
   /** The usage limits of the OpenCode Console workspace this location is signed in to, if it is. */
+  readonly mistral: () => Effect.Effect<typeof UsageLimits.Mistral.Type | undefined, UnavailableError>
   readonly get: () => Effect.Effect<Info | undefined, UnavailableError>
 }
 
@@ -62,7 +63,36 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ get })
+    const mistral = Effect.fn("UsageLimits.mistral")(function* () {
+      const connection = yield* integrations.connection.active(Integration.ID.make("mistral"))
+      const credential = connection
+        ? yield* integrations.connection
+            .resolve(connection)
+            .pipe(Effect.mapError(() => new UnavailableError({ message: "Could not resolve the Mistral credential" })))
+        : undefined
+      const key = credential?.type === "key" ? credential.key : process.env.MISTRAL_API_KEY || process.env.VIBE_KEY
+      if (!key) return undefined
+
+      return yield* HttpClient.withScope(http)
+        .execute(
+          HttpClientRequest.get("https://api.mistral.ai/v1/billing/budget").pipe(
+            HttpClientRequest.acceptJson,
+            HttpClientRequest.bearerToken(key),
+          ),
+        )
+        .pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(MistralResponse)),
+          Effect.map((body) => ({ api: mistralBudget(body.api_budget), vibe: mistralBudget(body.vibe_budget) })),
+          Effect.scoped,
+          Effect.timeout(Duration.seconds(10)),
+          Effect.mapError(
+            () => new UnavailableError({ message: "Mistral billing did not return a budget for this key" }),
+          ),
+        )
+    })
+
+    return Service.of({ get, mistral })
   }),
 )
 
@@ -189,4 +219,24 @@ function readGo(
 
 function meter(value: typeof GoMeter.Type) {
   return { percent: value.percent, limited: value.status === "rate-limited", resetsAt: value.resetsAt.getTime() }
+}
+
+const MistralMeter = Schema.Struct({
+  usage_percentage: Schema.Finite,
+  initial_budget: Schema.Finite,
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
+  reset_at: Schema.DateFromString,
+})
+const MistralResponse = Schema.Struct({ api_budget: MistralMeter, vibe_budget: MistralMeter })
+
+function mistralBudget(value: typeof MistralMeter.Type) {
+  const usedPercent = Math.min(100, Math.max(0, value.usage_percentage))
+  const total = Math.max(0, value.initial_budget)
+  return {
+    usedPercent,
+    remaining: total * ((100 - usedPercent) / 100),
+    total,
+    currency: value.currency && /^[A-Z]{3}$/.test(value.currency) ? value.currency : null,
+    resetsAt: value.reset_at.getTime(),
+  }
 }

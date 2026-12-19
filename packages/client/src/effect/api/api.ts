@@ -490,6 +490,7 @@ export type ExperimentalSessionStatsInput = {
   readonly from?: number | undefined
   readonly to?: number | undefined
   readonly project?: Project.ID | undefined
+  readonly session?: Session.ID | undefined
   readonly timezone?: string | undefined
   readonly tools?: "none" | "summary" | "detail" | undefined
 }
@@ -506,6 +507,8 @@ export type ExperimentalSessionStatsOutput = {
     readonly cache: { readonly read: number; readonly write: number }
   }
   readonly cost: Money.USD
+  readonly estimatedCost?: Money.USD | undefined
+  readonly unpricedTokens?: number | undefined
   readonly tools:
     | { readonly mode: "none" }
     | {
@@ -547,6 +550,8 @@ export type ExperimentalSessionStatsOutput = {
       readonly cache: { readonly read: number; readonly write: number }
     }
     readonly cost: Money.USD
+    readonly estimatedCost?: Money.USD | undefined
+    readonly unpricedTokens?: number | undefined
   }>
 }
 export type ExperimentalSessionStatsOperation<E = never> = (
@@ -1411,6 +1416,7 @@ export type ExperimentalSessionLogOutput =
           readonly data: {
             readonly sessionID: Session.ID
             readonly source: "title" | "compaction" | "generate"
+            readonly model?: Model.Ref | undefined
             readonly cost: Money.USD
             readonly tokens: {
               readonly input: number
@@ -2071,6 +2077,64 @@ export type CommandListOperation<E = never> = (input?: CommandListInput) => Effe
 
 export interface CommandApi<E = never> {
   readonly list: CommandListOperation<E>
+}
+
+export type ExperimentalSkillEditorListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalSkillEditorListOutput = ReadonlyArray<{
+  readonly id: string
+  readonly name: string
+  readonly description?: string | undefined
+  readonly scope: "project" | "user"
+}>
+export type ExperimentalSkillEditorListOperation<E = never> = (
+  input?: ExperimentalSkillEditorListInput,
+) => Effect.Effect<ExperimentalSkillEditorListOutput, E>
+
+export type ExperimentalSkillEditorCreateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly scope: "project" | "user"
+  readonly name: string
+  readonly content: string
+}
+export type ExperimentalSkillEditorCreateOutput = {
+  readonly id: string
+  readonly name: string
+  readonly content: string
+  readonly revision: string
+}
+export type ExperimentalSkillEditorCreateOperation<E = never> = (
+  input: ExperimentalSkillEditorCreateInput,
+) => Effect.Effect<ExperimentalSkillEditorCreateOutput, E>
+
+export type ExperimentalSkillEditorGetInput = {
+  readonly skillID: Skill.ID
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalSkillEditorGetOutput = { readonly content: string; readonly revision: string }
+export type ExperimentalSkillEditorGetOperation<E = never> = (
+  input: ExperimentalSkillEditorGetInput,
+) => Effect.Effect<ExperimentalSkillEditorGetOutput, E>
+
+export type ExperimentalSkillEditorSaveInput = {
+  readonly skillID: Skill.ID
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly content: string
+  readonly revision: string
+}
+export type ExperimentalSkillEditorSaveOutput = { readonly content: string; readonly revision: string }
+export type ExperimentalSkillEditorSaveOperation<E = never> = (
+  input: ExperimentalSkillEditorSaveInput,
+) => Effect.Effect<ExperimentalSkillEditorSaveOutput, E>
+
+export interface ExperimentalSkillApi<E = never> {
+  readonly editor: {
+    readonly list: ExperimentalSkillEditorListOperation<E>
+    readonly create: ExperimentalSkillEditorCreateOperation<E>
+    readonly get: ExperimentalSkillEditorGetOperation<E>
+    readonly save: ExperimentalSkillEditorSaveOperation<E>
+  }
 }
 
 export type SkillListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3024,8 +3088,20 @@ export type ExperimentalUsageLimitsOperation<E = never> = (
   input?: ExperimentalUsageLimitsInput,
 ) => Effect.Effect<ExperimentalUsageLimitsOutput, E>
 
+export type ExperimentalUsageMistralInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalUsageMistralOutput = {
+  readonly location: Location.PublicRef
+  readonly data: UsageLimits.Mistral | null
+}
+export type ExperimentalUsageMistralOperation<E = never> = (
+  input?: ExperimentalUsageMistralInput,
+) => Effect.Effect<ExperimentalUsageMistralOutput, E>
+
 export interface ExperimentalUsageApi<E = never> {
   readonly limits: ExperimentalUsageLimitsOperation<E>
+  readonly mistral: ExperimentalUsageMistralOperation<E>
 }
 
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3060,14 +3136,198 @@ export interface ConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
 }
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly shell?: string | null | undefined
+  readonly experimental?:
+    | { readonly model_fallbacks?: ReadonlyArray<string> | undefined; readonly go_failover?: string | null | undefined }
+    | undefined
+}
 export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (
-  input: ExperimentalConfigUpdateInput,
+  input?: ExperimentalConfigUpdateInput,
 ) => Effect.Effect<ExperimentalConfigUpdateOutput, E>
 
 export interface ExperimentalConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
+}
+
+export type ServerKnowledgeGraphInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+export type ServerKnowledgeGraphOutput = {
+  readonly nodes: ReadonlyArray<{
+    readonly id: string
+    readonly kind: "session" | "memory" | "instructions"
+    readonly title: string
+    readonly project: string
+    readonly external: boolean
+    readonly sessionID?: string | undefined
+  }>
+  readonly edges: ReadonlyArray<{ readonly from: string; readonly to: string }>
+}
+export type ServerKnowledgeGraphOperation<E = never> = (
+  input?: ServerKnowledgeGraphInput,
+) => Effect.Effect<ServerKnowledgeGraphOutput, E>
+
+export type ServerKnowledgeReadInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ServerKnowledgeReadOutput = {
+  readonly node: {
+    readonly id: string
+    readonly kind: "session" | "memory" | "instructions"
+    readonly title: string
+    readonly project: string
+    readonly external: boolean
+    readonly sessionID?: string | undefined
+  }
+  readonly markdown: string
+  readonly revision?: string | undefined
+}
+export type ServerKnowledgeReadOperation<E = never> = (
+  input: ServerKnowledgeReadInput,
+) => Effect.Effect<ServerKnowledgeReadOutput, E>
+
+export type ServerKnowledgeSnapshotInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ServerKnowledgeSnapshotOutput = {
+  readonly node: {
+    readonly id: string
+    readonly kind: "session" | "memory" | "instructions"
+    readonly title: string
+    readonly project: string
+    readonly external: boolean
+    readonly sessionID?: string | undefined
+  }
+  readonly name: string
+  readonly uri: string
+}
+export type ServerKnowledgeSnapshotOperation<E = never> = (
+  input: ServerKnowledgeSnapshotInput,
+) => Effect.Effect<ServerKnowledgeSnapshotOutput, E>
+
+export type ServerKnowledgeSaveInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly id?: string | undefined
+  readonly title: string
+  readonly revision?: string | undefined
+  readonly markdown: string
+  readonly sessionID?: string | undefined
+}
+export type ServerKnowledgeSaveOutput = {
+  readonly node: {
+    readonly id: string
+    readonly kind: "session" | "memory" | "instructions"
+    readonly title: string
+    readonly project: string
+    readonly external: boolean
+    readonly sessionID?: string | undefined
+  }
+  readonly markdown: string
+  readonly revision?: string | undefined
+}
+export type ServerKnowledgeSaveOperation<E = never> = (
+  input: ServerKnowledgeSaveInput,
+) => Effect.Effect<ServerKnowledgeSaveOutput, E>
+
+export type ServerKnowledgeInstructionsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly markdown: string
+  readonly revision?: string | undefined
+}
+export type ServerKnowledgeInstructionsOutput = {
+  readonly node: {
+    readonly id: string
+    readonly kind: "session" | "memory" | "instructions"
+    readonly title: string
+    readonly project: string
+    readonly external: boolean
+    readonly sessionID?: string | undefined
+  }
+  readonly markdown: string
+  readonly revision?: string | undefined
+}
+export type ServerKnowledgeInstructionsOperation<E = never> = (
+  input: ServerKnowledgeInstructionsInput,
+) => Effect.Effect<ServerKnowledgeInstructionsOutput, E>
+
+export type ServerKnowledgeRemoveInput = {
+  readonly id: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ServerKnowledgeRemoveOutput = void
+export type ServerKnowledgeRemoveOperation<E = never> = (
+  input: ServerKnowledgeRemoveInput,
+) => Effect.Effect<ServerKnowledgeRemoveOutput, E>
+
+export interface ServerKnowledgeApi<E = never> {
+  readonly graph: ServerKnowledgeGraphOperation<E>
+  readonly read: ServerKnowledgeReadOperation<E>
+  readonly snapshot: ServerKnowledgeSnapshotOperation<E>
+  readonly save: ServerKnowledgeSaveOperation<E>
+  readonly instructions: ServerKnowledgeInstructionsOperation<E>
+  readonly remove: ServerKnowledgeRemoveOperation<E>
+}
+
+export type ExperimentalQcodeWorkspaceInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly action:
+    | "doctor"
+    | "policy"
+    | "set-policy"
+    | "prompts"
+    | "save-prompt"
+    | "delete-prompt"
+    | "profiles"
+    | "save-profile"
+    | "delete-profile"
+    | "handoff"
+    | "checks"
+    | "run-check"
+    | "check-result"
+    | "cancel-check"
+    | "search"
+    | "baseline"
+    | "capture-baseline"
+    | "recover"
+  readonly sessionID?: Session.ID | undefined
+  readonly id?: string | undefined
+  readonly title?: string | undefined
+  readonly text?: string | undefined
+  readonly query?: string | undefined
+  readonly policy?:
+    | { readonly localOnly?: boolean | undefined; readonly spendLimit?: number | null | undefined }
+    | undefined
+  readonly model?: Model.Ref | undefined
+  readonly agent?: Agent.ID | undefined
+}
+export type ExperimentalQcodeWorkspaceOutput = {
+  readonly items?:
+    | ReadonlyArray<{
+        readonly id: string
+        readonly title: string
+        readonly description?: string | undefined
+        readonly text?: string | undefined
+        readonly model?: Model.Ref | undefined
+        readonly agent?: Agent.ID | undefined
+        readonly sessionID?: Session.ID | undefined
+        readonly messageID?: string | undefined
+        readonly directory?: string | undefined
+      }>
+    | undefined
+  readonly text?: string | undefined
+  readonly id?: string | undefined
+  readonly policy?: { readonly localOnly: boolean; readonly spendLimit: number | null } | undefined
+  readonly cost?: number | undefined
+  readonly status?: "running" | "passed" | "failed" | "cancelled" | undefined
+}
+export type ExperimentalQcodeWorkspaceOperation<E = never> = (
+  input: ExperimentalQcodeWorkspaceInput,
+) => Effect.Effect<ExperimentalQcodeWorkspaceOutput, E>
+
+export interface ExperimentalQcodeApi<E = never> {
+  readonly workspace: ExperimentalQcodeWorkspaceOperation<E>
 }
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
@@ -3280,6 +3540,15 @@ export type UsageLimitsOutput = ExperimentalUsageLimitsOutput
 /** @deprecated Use `ExperimentalUsageLimitsOperation`. Removed in the next minor. */
 export type UsageLimitsOperation<E = never> = ExperimentalUsageLimitsOperation<E>
 
+/** @deprecated Use `ExperimentalUsageMistralInput`. Removed in the next minor. */
+export type UsageMistralInput = ExperimentalUsageMistralInput
+
+/** @deprecated Use `ExperimentalUsageMistralOutput`. Removed in the next minor. */
+export type UsageMistralOutput = ExperimentalUsageMistralOutput
+
+/** @deprecated Use `ExperimentalUsageMistralOperation`. Removed in the next minor. */
+export type UsageMistralOperation<E = never> = ExperimentalUsageMistralOperation<E>
+
 /** @deprecated Use `ExperimentalConfigUpdateInput`. Removed in the next minor. */
 export type ConfigUpdateInput = ExperimentalConfigUpdateInput
 
@@ -3314,10 +3583,12 @@ export interface AppApi<E = never> {
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
     readonly file: ExperimentalFileApi<E>
+    readonly skill: ExperimentalSkillApi<E>
     readonly migration: ExperimentalMigrationApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly config: ExperimentalConfigApi<E>
+    readonly qcode: ExperimentalQcodeApi<E>
   }
   readonly message: MessageApi<E>
   readonly model: ModelApi<E>
@@ -3341,6 +3612,7 @@ export interface AppApi<E = never> {
   readonly debug: DebugApi<E>
   readonly websearch: WebsearchApi<E>
   readonly config: ConfigApi<E>
+  readonly "server.knowledge": ServerKnowledgeApi<E>
 
   /** @deprecated Use `client.experimental.generate`. Removed in the next minor. */
   readonly generate: {
@@ -3376,5 +3648,8 @@ export interface AppApi<E = never> {
   readonly usage: {
     /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
     readonly limits: ExperimentalUsageLimitsOperation<E>
+
+    /** @deprecated Use `client.experimental.usage.mistral`. Removed in the next minor. */
+    readonly mistral: ExperimentalUsageMistralOperation<E>
   }
 }

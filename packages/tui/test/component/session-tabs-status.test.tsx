@@ -136,6 +136,8 @@ for (const orientation of ["horizontal", "vertical"] as const) {
         { status: { busy: true, attention: "permission" }, label: "!" },
         { status: { unread: "activity" }, label: "\u2022" },
         { status: { unread: "error" }, label: "\u2022" },
+        { status: { outcome: "failed" }, label: "×" },
+        { status: { outcome: "succeeded" }, label: "✓" },
         { status: {}, label: "" },
       ]
       for (const state of states) {
@@ -156,7 +158,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
             .captureSpans()
             .lines.flatMap((line) => line.spans)
             .find((span) => span.text.trim() === (attention === "question" ? "?" : "!"))?.fg
-        expect(indicatorColor()?.toInts()).toEqual(theme.hue.accent[200].toInts())
+        expect(indicatorColor()?.toInts()).toEqual(theme.text.feedback.warning.base.toInts())
         const glow = () => {
           const colors = app
             .captureSpans()
@@ -173,7 +175,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
         expect(full).toBeGreaterThan(0)
         setActive("first")
         await app.renderOnce()
-        expect(indicatorColor()?.toInts()).toEqual(theme.hue.accent[200].toInts())
+        expect(indicatorColor()?.toInts()).toEqual(theme.text.feedback.warning.base.toInts())
         const dim = glow()
         expect(dim).toBeGreaterThan(0)
         expect(dim).toBeLessThan(full)
@@ -189,7 +191,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
           .lines.flatMap((line) => line.spans)
           .find((span) => span.text.trim() === glyph)?.fg
         expect(color?.toInts()).toEqual(
-          (unread === "error" ? theme.text.feedback.error.base : theme.hue.accent[200]).toInts(),
+          (unread === "error" ? theme.text.feedback.error.base : theme.text.feedback.success.base).toInts(),
         )
         await app.mockMouse.click(1, orientation === "vertical" ? 1 : 0)
         await app.renderOnce()
@@ -197,6 +199,18 @@ for (const orientation of ["horizontal", "vertical"] as const) {
         expect(status().unread).toBeUndefined()
         expect(app.captureCharFrame()).toContain("   First")
         expect(app.captureCharFrame()).not.toContain(`${glyph} First`)
+      }
+
+      for (const outcome of ["succeeded", "failed"] as const) {
+        setActive("first")
+        setStatus({ ...EMPTY_SESSION_TAB_STATUS, outcome })
+        await app.renderOnce()
+        const glyph = outcome === "succeeded" ? "✓" : "×"
+        const color = app.captureSpans().lines.flatMap((line) => line.spans)
+          .find((span) => span.text.trim() === glyph)?.fg
+        expect(color?.toInts()).toEqual(
+          (outcome === "succeeded" ? theme.text.feedback.success.base : theme.text.feedback.error.base).toInts(),
+        )
       }
 
       setStatus({ ...EMPTY_SESSION_TAB_STATUS, busy: true })

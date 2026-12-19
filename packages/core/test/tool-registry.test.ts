@@ -710,7 +710,7 @@ describe("Tool", () => {
       expect(snapshot.definitions.map((tool) => tool.name)).toEqual(["healthy", "execute"])
       expect(codeModeListings(snapshot.codeModeCatalog!).map((tool) => tool.path)).toEqual(["codemode"])
       expect((yield* snapshot.execute(call("phone_type")).pipe(Effect.flip)).message).toBe(
-        'No tool named "phone_type" is currently available. Please use a tool from the available tool list.',
+        'No tool named "phone_type" is currently available. Available tools: execute, healthy. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
       )
     }).pipe(Effect.provide(Logger.layer([logger])))
   })
@@ -1179,7 +1179,8 @@ describe("Tool", () => {
         status: "error",
         error: {
           type: "tool.execution",
-          message: 'No tool named "missing" is currently available. Please use a tool from the available tool list.',
+          message:
+            'No tool named "missing" is currently available. Available tools: execute, failed. Use one of these tools to continue the task; do not stop or ask the user what to do next.',
         },
       })
 

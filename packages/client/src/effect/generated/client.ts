@@ -211,6 +211,14 @@ import type {
   ExperimentalFileUnwatchOutput,
   CommandListInput,
   CommandListOutput,
+  ExperimentalSkillEditorListInput,
+  ExperimentalSkillEditorListOutput,
+  ExperimentalSkillEditorCreateInput,
+  ExperimentalSkillEditorCreateOutput,
+  ExperimentalSkillEditorGetInput,
+  ExperimentalSkillEditorGetOutput,
+  ExperimentalSkillEditorSaveInput,
+  ExperimentalSkillEditorSaveOutput,
   SkillListInput,
   SkillListOutput,
   RpcCallInput,
@@ -351,6 +359,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageMistralInput,
+  ExperimentalUsageMistralOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
   ConfigGetInput,
@@ -358,6 +368,20 @@ import type {
   ConfigShellsOutput,
   ExperimentalConfigUpdateInput,
   ExperimentalConfigUpdateOutput,
+  ServerKnowledgeGraphInput,
+  ServerKnowledgeGraphOutput,
+  ServerKnowledgeReadInput,
+  ServerKnowledgeReadOutput,
+  ServerKnowledgeSnapshotInput,
+  ServerKnowledgeSnapshotOutput,
+  ServerKnowledgeSaveInput,
+  ServerKnowledgeSaveOutput,
+  ServerKnowledgeInstructionsInput,
+  ServerKnowledgeInstructionsOutput,
+  ServerKnowledgeRemoveInput,
+  ServerKnowledgeRemoveOutput,
+  ExperimentalQcodeWorkspaceInput,
+  ExperimentalQcodeWorkspaceOutput,
 } from "../api/api.js"
 import { ClientError } from "./client-error.js"
 
@@ -839,6 +863,7 @@ const EndpointExperimentalSessionStats =
           from: input?.["from"],
           to: input?.["to"],
           project: input?.["project"],
+          session: input?.["session"],
           timezone: input?.["timezone"],
           tools: input?.["tools"],
         },
@@ -1467,6 +1492,51 @@ const EndpointCommandList = (raw: RawClient["server.command"]) => (input?: Comma
   )
 
 const adaptGroupCommand = (raw: RawClient["server.command"]) => ({ list: EndpointCommandList(raw) })
+
+const EndpointExperimentalSkillEditorList =
+  (raw: RawClient["server.skill"]) => (input?: ExperimentalSkillEditorListInput) =>
+    preserveEffect<ExperimentalSkillEditorListOutput>()(
+      raw["skill.editor.list"]({ query: { location: input?.["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalSkillEditorCreate =
+  (raw: RawClient["server.skill"]) => (input: ExperimentalSkillEditorCreateInput) =>
+    preserveEffect<ExperimentalSkillEditorCreateOutput>()(
+      raw["skill.editor.create"]({
+        query: { location: input["location"] },
+        payload: { scope: input["scope"], name: input["name"], content: input["content"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalSkillEditorGet =
+  (raw: RawClient["server.skill"]) => (input: ExperimentalSkillEditorGetInput) =>
+    preserveEffect<ExperimentalSkillEditorGetOutput>()(
+      raw["skill.editor.get"]({ params: { skillID: input["skillID"] }, query: { location: input["location"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalSkillEditorSave =
+  (raw: RawClient["server.skill"]) => (input: ExperimentalSkillEditorSaveInput) =>
+    preserveEffect<ExperimentalSkillEditorSaveOutput>()(
+      raw["skill.editor.save"]({
+        params: { skillID: input["skillID"] },
+        query: { location: input["location"] },
+        payload: { content: input["content"], revision: input["revision"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalSkill = (raw: RawClient["server.skill"]) => ({
+  editor: {
+    list: EndpointExperimentalSkillEditorList(raw),
+    create: EndpointExperimentalSkillEditorCreate(raw),
+    get: EndpointExperimentalSkillEditorGet(raw),
+    save: EndpointExperimentalSkillEditorSave(raw),
+  },
+})
 
 const EndpointSkillList = (raw: RawClient["server.skill"]) => (input?: SkillListInput) =>
   preserveEffect<SkillListOutput>()(
@@ -2187,8 +2257,14 @@ const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (inp
     raw["usage.limits"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalUsageMistral = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageMistralInput) =>
+  preserveEffect<ExperimentalUsageMistralOutput>()(
+    raw["usage.mistral"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   limits: EndpointExperimentalUsageLimits(raw),
+  mistral: EndpointExperimentalUsageMistral(raw),
 })
 
 const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: ExperimentalFlagGetInput) =>
@@ -2211,13 +2287,96 @@ const adaptGroupConfig = (raw: RawClient["server.config"]) => ({
   shells: EndpointConfigShells(raw),
 })
 
-const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input: ExperimentalConfigUpdateInput) =>
+const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input?: ExperimentalConfigUpdateInput) =>
   preserveEffect<ExperimentalConfigUpdateOutput>()(
-    raw["config.update"]({ payload: { shell: input["shell"] } }).pipe(Effect.mapError(mapClientError)),
+    raw["config.update"]({ payload: { shell: input?.["shell"], experimental: input?.["experimental"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
   )
 
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
   update: EndpointExperimentalConfigUpdate(raw),
+})
+
+const EndpointServerKnowledgeGraph = (raw: RawClient["server.knowledge"]) => (input?: ServerKnowledgeGraphInput) =>
+  preserveEffect<ServerKnowledgeGraphOutput>()(
+    raw["knowledge.graph"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointServerKnowledgeRead = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeReadInput) =>
+  preserveEffect<ServerKnowledgeReadOutput>()(
+    raw["knowledge.read"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointServerKnowledgeSnapshot = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeSnapshotInput) =>
+  preserveEffect<ServerKnowledgeSnapshotOutput>()(
+    raw["knowledge.snapshot"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointServerKnowledgeSave = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeSaveInput) =>
+  preserveEffect<ServerKnowledgeSaveOutput>()(
+    raw["knowledge.save"]({
+      query: { location: input["location"] },
+      payload: {
+        id: input["id"],
+        title: input["title"],
+        revision: input["revision"],
+        markdown: input["markdown"],
+        sessionID: input["sessionID"],
+      },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointServerKnowledgeInstructions =
+  (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeInstructionsInput) =>
+    preserveEffect<ServerKnowledgeInstructionsOutput>()(
+      raw["knowledge.instructions"]({
+        query: { location: input["location"] },
+        payload: { markdown: input["markdown"], revision: input["revision"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointServerKnowledgeRemove = (raw: RawClient["server.knowledge"]) => (input: ServerKnowledgeRemoveInput) =>
+  preserveEffect<ServerKnowledgeRemoveOutput>()(
+    raw["knowledge.remove"]({ params: { id: input["id"] }, query: { location: input["location"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const adaptGroupServerKnowledge = (raw: RawClient["server.knowledge"]) => ({
+  graph: EndpointServerKnowledgeGraph(raw),
+  read: EndpointServerKnowledgeRead(raw),
+  snapshot: EndpointServerKnowledgeSnapshot(raw),
+  save: EndpointServerKnowledgeSave(raw),
+  instructions: EndpointServerKnowledgeInstructions(raw),
+  remove: EndpointServerKnowledgeRemove(raw),
+})
+
+const EndpointExperimentalQcodeWorkspace =
+  (raw: RawClient["server.qcode"]) => (input: ExperimentalQcodeWorkspaceInput) =>
+    preserveEffect<ExperimentalQcodeWorkspaceOutput>()(
+      raw["experimental.qcode.workspace"]({
+        query: { location: input["location"] },
+        payload: {
+          action: input["action"],
+          sessionID: input["sessionID"],
+          id: input["id"],
+          title: input["title"],
+          text: input["text"],
+          query: input["query"],
+          policy: input["policy"],
+          model: input["model"],
+          agent: input["agent"],
+        },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const adaptGroupExperimentalQcode = (raw: RawClient["server.qcode"]) => ({
+  workspace: EndpointExperimentalQcodeWorkspace(raw),
 })
 
 const adaptClient = (raw: RawClient) => {
@@ -2235,10 +2394,12 @@ const adaptClient = (raw: RawClient) => {
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
+      skill: adaptGroupExperimentalSkill(raw["server.skill"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),
+      qcode: adaptGroupExperimentalQcode(raw["server.qcode"]),
     },
     message: adaptGroupMessage(raw["server.message"]),
     model: adaptGroupModel(raw["server.model"]),
@@ -2262,6 +2423,7 @@ const adaptClient = (raw: RawClient) => {
     debug: adaptGroupDebug(raw["server.debug"]),
     websearch: adaptGroupWebsearch(raw["server.websearch"]),
     config: adaptGroupConfig(raw["server.config"]),
+    "server.knowledge": adaptGroupServerKnowledge(raw["server.knowledge"]),
   }
   return {
     ...client,
@@ -2351,6 +2513,8 @@ const adaptClient = (raw: RawClient) => {
     usage: {
       /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
       limits: client.experimental.usage.limits,
+      /** @deprecated Use `client.experimental.usage.mistral`. Removed in the next minor. */
+      mistral: client.experimental.usage.mistral,
     },
     config: {
       ...client.config,

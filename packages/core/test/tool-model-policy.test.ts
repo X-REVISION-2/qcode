@@ -287,3 +287,30 @@ describe("SessionContext.select model tool policy", () => {
       }),
   )
 })
+
+describe("SessionContext.select memory notice", () => {
+  defaultIt.effect("tells a root session the memory vault exists, without any memories in it", () =>
+    Effect.gen(function* () {
+      const { select } = yield* setupContext
+      const { text } = yield* readInitial((yield* select("openai", "gpt-5")).instructions)
+      expect(text).toContain("<memory>")
+      expect(text).toContain("A memory system is available for this project")
+      expect(text).toContain("ask the person to attach it")
+    }),
+  )
+
+  defaultIt.effect("leaves a subagent without the notice", () =>
+    Effect.gen(function* () {
+      const { context } = yield* setupContext
+      const sessions = yield* Session.Service
+      const model = Model.Ref.make({ providerID: Provider.ID.make("openai"), id: Model.ID.make("gpt-5") })
+      const parent = yield* sessions.create({
+        location: Location.Ref.make({ directory: AbsolutePath.make("/project") }),
+        model,
+      })
+      const child = yield* sessions.create({ parentID: parent.id, model })
+      const { text } = yield* readInitial((yield* context.select(child.id)).instructions)
+      expect(text).not.toContain("<memory>")
+    }),
+  )
+})

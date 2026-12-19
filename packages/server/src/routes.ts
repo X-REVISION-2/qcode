@@ -21,6 +21,10 @@ import { VideoGeneration } from "@opencode/core/video-generation"
 import { Worktree } from "@opencode/core/worktree"
 import { Session } from "@opencode/core/session"
 import { Instance } from "@opencode/core/instance/service"
+import { SessionSearch } from "@opencode/core/session/search"
+import { SessionStore } from "@opencode/core/session/store"
+import { SessionExecution } from "@opencode/core/session/execution"
+import { SessionKnowledge } from "@opencode/core/session/knowledge"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
 import { ShellSelect } from "@opencode/core/shell/select"
@@ -74,6 +78,7 @@ const applicationServiceNodes = [
   Global.node,
   FSUtil.node,
   Database.node,
+  ModelsDev.node,
   KV.node,
   Bus.node,
   // Before the jobs and sessions, so they are released after them: a shutdown's interrupted shell calls and jobs
@@ -90,6 +95,10 @@ const applicationServiceNodes = [
   Session.node,
   Instance.node,
   SessionTransfer.node,
+  SessionKnowledge.node,
+  SessionSearch.node,
+  SessionStore.node,
+  SessionExecution.node,
   InstructionEntry.node,
   SdkPlugins.node,
   PluginUpdate.node,
@@ -227,6 +236,7 @@ function makeRoutes(
         Layer.succeedContext(
           Context.pick(
             Database.Service,
+            ModelsDev.Service,
             Credential.Service,
             PermissionSaved.Service,
             PluginUpdate.Service,

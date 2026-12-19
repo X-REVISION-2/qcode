@@ -91,7 +91,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   }
 
   const viewUsage = async () => {
-    const { DialogUsage } = await import("@/usage/dialog")
+    const { DialogProviderUsage, DialogUsage } = await import("@/usage/dialog")
     const current = model.current()
 
     // Console refuses with 402 only when the workspace can't pay, which the dialog explains.
@@ -99,24 +99,36 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
       ? data.session.message.list(params.id)?.findLast((message) => message.type === "assistant")
       : undefined
 
-    void dialog.show(() => (
-      <DialogUsage
-        location={workspace().ref}
-        model={current && { providerID: current.provider.id, modelID: current.id, name: current.name }}
-        credits={last?.type === "assistant" && last.error?.status === 402}
-        onSwitchModel={chooseModel}
-      />
-    ))
+    const location = workspace().ref
+    const openLimits = () =>
+      void dialog.push(() => (
+        <DialogUsage
+          location={location}
+          model={current && { providerID: current.provider.id, modelID: current.id, name: current.name }}
+          credits={last?.type === "assistant" && last.error?.status === 402}
+          onSwitchModel={chooseModel}
+        />
+      ))
+    void dialog.show(() => <DialogProviderUsage location={location} onOpenLimits={openLimits} />)
   }
 
   command.register("composer", () => [
-    ...(qcode ? [
+    ...(qcode?.mlx ? [
       modelCommand({
         id: "qcode.mlx",
         title: language.t("qcode.mlx.catalog"),
         slash: "mlx",
         onSelect: () => void dialog.show(() => <QcodeModels selection={model} downloadOnly />),
       }),
+    ] : qcode ? [
+      modelCommand({
+        id: "qcode.ollama",
+        title: language.t("qcode.ollama.models"),
+        slash: "ollama",
+        onSelect: () => void dialog.show(() => <QcodeModels selection={model} initialTab="local" />),
+      }),
+    ] : []),
+    ...(qcode ? [
       modelCommand({
         id: "qcode.modelHelp",
         title: language.t("qcode.modelHelp"),
@@ -154,7 +166,8 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
     viewCommand({
       id: "usage.view",
       title: language.t("command.usage.view"),
-      description: language.t("command.usage.view.description"),
+      description: language.t("command.usage.providers.description"),
+      slash: "usage",
       onSelect: () => void viewUsage(),
     }),
     providerCommand({

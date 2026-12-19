@@ -5,11 +5,13 @@ import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { optional } from "@opencode/schema/schema"
 import { Project } from "@opencode/schema/project"
+import { AbsolutePath } from "@opencode/schema/schema"
 import { Session } from "@opencode/schema/session"
 import type { Tool } from "@opencode/schema/tool"
 import { Database } from "../database/database.js"
 import { SessionHistory } from "./history.js"
 import { SessionMessage } from "./message.js"
+import { SessionStore } from "./store.js"
 import { SessionSearchIndex } from "./search-index.js"
 import { SessionMessageTable, SessionTable } from "./sql.js"
 
@@ -274,7 +276,9 @@ const searchSessions = Effect.fnUntraced(function* (
     .where(inArray(SessionMessageTable.id, messageIDs))
     .all()
     .pipe(Effect.orDie)
-  const messageMap = new Map((yield* decodeWindowRows(db, messageRows)).map((decoded) => [decoded.row.id, decoded] as const))
+  const messageMap = new Map(
+    (yield* decodeWindowRows(db, messageRows)).map((decoded) => [decoded.row.id, decoded] as const),
+  )
 
   const results: SearchResult[] = []
   for (const [sessionID, sources] of grouped) {
@@ -446,7 +450,12 @@ function formatMessage(
     time: formatTime(row.time_created),
   }
 
-  if (message.type === "user" || message.type === "synthetic" || message.type === "system" || message.type === "skill") {
+  if (
+    message.type === "user" ||
+    message.type === "synthetic" ||
+    message.type === "system" ||
+    message.type === "skill"
+  ) {
     const text = nonEmpty(message.text)
     if (text !== undefined) base.text = text
     return base
@@ -475,9 +484,7 @@ function formatMessage(
       .join("\n\n")
     const text = nonEmpty(joined)
     if (text !== undefined) base.text = text
-    const calls = message.content.flatMap((part) =>
-      part.type === "tool" ? [formatCall(part, full)] : [],
-    )
+    const calls = message.content.flatMap((part) => (part.type === "tool" ? [formatCall(part, full)] : []))
     if (calls.length > 0) base.calls = calls
     return base
   }
@@ -516,9 +523,7 @@ function formatCall(part: SessionMessage.AssistantTool, full: boolean): string |
 }
 
 function toolContentText(content: ReadonlyArray<Tool.Content>) {
-  return content
-    .map((item) => (item.type === "text" ? item.text : `[file: ${item.name ?? item.mime}]`))
-    .join("\n")
+  return content.map((item) => (item.type === "text" ? item.text : `[file: ${item.name ?? item.mime}]`)).join("\n")
 }
 
 function extractIndexedText(message: SessionMessage.MediaInfo) {
@@ -527,11 +532,69 @@ function extractIndexedText(message: SessionMessage.MediaInfo) {
     return message.summary.slice(0, SessionSearchIndex.MaxText)
   if (message.type === "assistant")
     return message.content
-      .flatMap((part) => (part.type === "text" && part.text.trim() ? [part.text.slice(0, SessionSearchIndex.MaxText)] : []))
+      .flatMap((part) =>
+        part.type === "text" && part.text.trim() ? [part.text.slice(0, SessionSearchIndex.MaxText)] : [],
+      )
       .join("\n\n")
       .slice(0, SessionSearchIndex.MaxText)
   return ""
 }
+
+/** Literal fallback for clients on servers without an initialized FTS index. Reads history in bounded pages. */
+export const literal = Effect.fn("SessionSearch.literal")(function* (
+  store: SessionStore.Interface,
+  input: { query: string; projectID: Project.ID; directory?: string; limit?: number },
+) {
+  const needle = normalizeText(input.query.trim())
+  if (!needle) return []
+  const limit = input.limit ?? 50
+  const results: SearchResult[] = []
+  const sessions = yield* store.list(
+    input.directory ? { directory: AbsolutePath.make(input.directory) } : { project: input.projectID },
+  )
+  let found = 0
+  for (const session of sessions) {
+    if (session.projectID !== input.projectID) continue
+    const matches: Match[] = []
+    let cursor: SessionMessage.ID | undefined
+    while (matches.length < MAX_MATCHES_PER_SESSION && found < limit) {
+      const messages = yield* store
+        .messagesWithRefs({
+          sessionID: session.id,
+          order: "desc",
+          limit: 100,
+          cursor: cursor ? { id: cursor, direction: "next" } : undefined,
+        })
+        .pipe(Effect.orElseSucceed(() => []))
+      for (const message of messages) {
+        const text = extractIndexedText(message)
+        if (!normalizeText(text).includes(needle)) continue
+        matches.push({
+          messageID: message.id,
+          type: message.type,
+          time: DateTime.formatIso(message.time.created),
+          snippet: makeSnippet(text, input.query),
+        })
+        found++
+        if (matches.length >= MAX_MATCHES_PER_SESSION || found >= limit) break
+      }
+      if (messages.length < 100) break
+      cursor = messages.at(-1)?.id
+    }
+    if (matches.length)
+      results.push({
+        sessionID: session.id,
+        title: session.title ?? "Untitled session",
+        directory: session.location.directory,
+        created: DateTime.formatIso(session.time.created),
+        updated: DateTime.formatIso(session.time.updated),
+        parentID: session.parentID,
+        matches,
+      })
+    if (found >= limit) break
+  }
+  return results
+})
 
 function toSummary(row: typeof SessionTable.$inferSelect): SessionSummary {
   const summary: {
@@ -588,13 +651,11 @@ function hasFtsSyntax(query: string) {
 }
 
 function plainOrQuery(folded: string) {
-  const terms = folded
-    .split(/\s+/)
-    .flatMap((raw) => {
-      const cleaned = raw.replaceAll('"', "")
-      if (!/[\p{L}\p{N}]/u.test(cleaned)) return []
-      return [`"${cleaned}"`]
-    })
+  const terms = folded.split(/\s+/).flatMap((raw) => {
+    const cleaned = raw.replaceAll('"', "")
+    if (!/[\p{L}\p{N}]/u.test(cleaned)) return []
+    return [`"${cleaned}"`]
+  })
   return terms.length > 0 ? terms.join(" OR ") : undefined
 }
 
@@ -614,11 +675,7 @@ function makeSnippet(text: string, query: string) {
 
   const exact = terms.map((term) => normalized.indexOf(term)).find((at) => at >= 0)
   const stemmed =
-    exact !== undefined
-      ? exact
-      : terms
-          .map((term) => normalized.indexOf(stemPrefix(term)))
-          .find((at) => at >= 0)
+    exact !== undefined ? exact : terms.map((term) => normalized.indexOf(stemPrefix(term))).find((at) => at >= 0)
   const origin = stemmed !== undefined ? (offsets[stemmed] ?? 0) : 0
   const start = Math.max(0, origin - SNIPPET_CONTEXT)
   const end = Math.min(text.length, origin + SNIPPET_CONTEXT)

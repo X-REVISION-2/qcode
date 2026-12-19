@@ -152,6 +152,7 @@ export interface Interface {
   /** The model used when nothing is selected: the configured default, or the first available text model. */
   readonly fallback: () => Effect.Effect<Info | undefined>
   readonly resolveModel: (model: Info, variant?: VariantID) => Effect.Effect<Resolved, Error>
+  readonly goFailover: (current: Resolved, backupID: string) => Effect.Effect<Resolved | undefined, Error>
   /** An enabled image model by ref, or undefined when no image model has that ref. */
   readonly resolveImage: (ref: Ref) => Effect.Effect<ImageModel | undefined, MediaError>
   /** An enabled video model by ref, or undefined when no video model has that ref. */
@@ -488,12 +489,16 @@ export const layer = Layer.effect(
       loadPackage: (specifier) => Provider.loadPackage(specifier, npm),
       loadAISDK: (model) => aisdk.model(model),
     }
-    const prepare = Effect.fn("ModelResolver.prepare")(function* (selected: Info, variant?: VariantID) {
+    const prepare = Effect.fn("ModelResolver.prepare")(function* (
+      selected: Info,
+      variant?: VariantID,
+      override?: Credential.Key,
+    ) {
       const provider = yield* providers.get(selected.providerID)
       const connection = yield* integrations.connection.active(
         provider?.integrationID ?? Integration.ID.make(selected.providerID),
       )
-      const credential = connection ? yield* integrations.connection.resolve(connection) : undefined
+      const credential = override ?? (connection ? yield* integrations.connection.resolve(connection) : undefined)
       const selectedVariant = yield* withVariant(selected, variant)
       const runtimeInfo: RuntimeInfo = {
         ...selectedVariant,
@@ -501,8 +506,12 @@ export const layer = Layer.effect(
       }
       return { provider, credential, runtimeInfo }
     })
-    const load = Effect.fn("ModelResolver.resolveModel")(function* (selected: Info, variant?: VariantID) {
-      const { provider, credential, runtimeInfo } = yield* prepare(selected, variant)
+    const load = Effect.fn("ModelResolver.resolveModel")(function* (
+      selected: Info,
+      variant?: VariantID,
+      override?: Credential.Key,
+    ) {
+      const { provider, credential, runtimeInfo } = yield* prepare(selected, variant, override)
       const model = yield* fromCatalogModel(runtimeInfo, credential, dependencies)
       const runtime =
         provider?.activation === "enabled" &&
@@ -565,6 +574,28 @@ export const layer = Layer.effect(
       }),
       fallback,
       resolveModel: load,
+      goFailover: Effect.fn("ModelResolver.goFailover")(function* (current, backupID) {
+        if (current.ref.providerID !== "opencode-go") return
+        const endpoint = URL.parse(current.model.route.endpoint.baseURL ?? "")
+        if (endpoint?.origin !== "https://opencode.ai" || !/^\/(inference|zen)\/go(\/|$)/.test(endpoint.pathname))
+          return
+        const id = Integration.ID.make("opencode-go")
+        const provider = yield* providers.get(current.ref.providerID)
+        const primary = yield* integrations.connection.active(provider?.integrationID ?? id)
+        const backup = (yield* integrations.get(id))?.connections.find(
+          (item) => item.type === "credential" && item.method === "key" && item.id === backupID,
+        )
+        if (!backup || (primary?.type === "credential" && primary.id === backupID)) return
+        const credential = yield* integrations.connection.resolve(backup)
+        if (credential?.type !== "key") return
+        const previous = primary && (yield* integrations.connection.resolve(primary))
+        if (previous?.type === "key" && previous.key === credential.key) return
+        const selected = yield* models.get(current.ref.providerID, current.ref.id)
+        if (!selected) return
+        const resolved = yield* load(selected, current.ref.variant, credential)
+        if (resolved.model.route.endpoint.baseURL !== current.model.route.endpoint.baseURL) return
+        return resolved
+      }),
       resolveImage: Effect.fn("ModelResolver.resolveImage")(function* (ref) {
         return yield* loadMedia(ref, "image", isImageModel)
       }),

@@ -1623,6 +1623,81 @@ describe("ModelResolver", () => {
     }),
   )
 
+  it.effect("resolves a saved Go backup key for the same model and rejects the active key", () =>
+    Effect.gen(function* () {
+      const providerID = Provider.ID.make("opencode-go")
+      const selected = model("@opencode/ai/providers/openai-compatible", {
+        providerID,
+        settings: { baseURL: "https://opencode.ai/inference/go/openai/v1" },
+      })
+      const primary = {
+        type: "credential",
+        method: "key",
+        id: Credential.ID.make("primary"),
+        label: "Primary",
+      } as const
+      const backup = { ...primary, id: Credential.ID.make("backup"), label: "Backup" }
+      const resolverLayer = ModelResolver.layer.pipe(
+        Layer.provide(Layer.mock(Provider.Service, { get: () => Effect.undefined })),
+        Layer.provide(Layer.mock(Model.Service, { get: () => Effect.succeed(selected) })),
+        Layer.provide(
+          Layer.mock(Integration.Service, {
+            revision: () => 0,
+            get: (id) => Effect.succeed({ id, name: "OpenCode Go", methods: [], connections: [primary, backup] }),
+            connection: {
+              active: () => Effect.succeed(primary),
+              resolve: (item) =>
+                Effect.succeed(
+                  Credential.Key.make({ type: "key", key: item === backup ? "backup-token" : "primary-token" }),
+                ),
+              key: () => Effect.die("unused"),
+              external: () => Effect.die("unused"),
+              activate: () => Effect.die("unused"),
+              update: () => Effect.die("unused"),
+              remove: () => Effect.die("unused"),
+              status: () => Effect.die("unused"),
+            },
+            oauth: {
+              connect: () => Effect.die("unused"),
+              status: () => Effect.die("unused"),
+              complete: () => Effect.die("unused"),
+              cancel: () => Effect.die("unused"),
+            },
+            command: {
+              connect: () => Effect.die("unused"),
+              status: () => Effect.die("unused"),
+              cancel: () => Effect.die("unused"),
+            },
+          }),
+        ),
+        Layer.provide(
+          Layer.mock(AISDK.Service, {
+            hook: { sdk: () => Effect.die("unused"), language: () => Effect.die("unused") },
+          }),
+        ),
+        Layer.provide(Layer.mock(Npm.Service, {})),
+      )
+      const resolver = yield* ModelResolver.Service.pipe(Effect.provide(resolverLayer))
+      const current = yield* resolver.resolveModel(selected)
+      expect(yield* resolver.goFailover(current, primary.id)).toBeUndefined()
+      expect(yield* resolver.goFailover(current, "missing")).toBeUndefined()
+      const next = yield* resolver.goFailover(current, backup.id)
+      expect(next?.ref).toEqual(current.ref)
+      if (!next) throw new Error("Expected a backup model")
+      const auth = (model: LanguageModel) =>
+        model.route.auth.apply({
+          request: ai.request({ model, prompt: "Hello" }),
+          method: "POST",
+          url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+          body: "{}",
+          headers: Headers.empty,
+        })
+      expect((yield* auth(current.model)).authorization).toBe("Bearer primary-token")
+      expect((yield* auth(next.model)).authorization).toBe("Bearer backup-token")
+      expect(next.model.route.endpoint).toEqual(current.model.route.endpoint)
+    }),
+  )
+
   it.effect("applies provider timeouts to resolved image, video, and decision models", () =>
     Effect.gen(function* () {
       const settings = { apiKey: "secret", timeout: 12_000, headerTimeout: 3_000, chunkTimeout: 4_000 }
