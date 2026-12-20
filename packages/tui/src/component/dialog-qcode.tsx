@@ -1,10 +1,15 @@
 import { createResource, createSignal, For, onCleanup, onMount } from "solid-js"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
 import type { OpenCodeClient } from "@opencode/client"
+import type { ScrollBoxRenderable } from "@opentui/core"
+import { useTerminalDimensions } from "@opentui/solid"
 import { useClient } from "../context/client"
 import { useClipboard } from "../context/clipboard"
 import { useLocation } from "../context/location"
 import { useLocal } from "../context/local"
 import { useData } from "../context/data"
+import { Keymap } from "../context/keymap"
 import { useTheme } from "../context/theme"
 import { DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
 import { DialogPrompt } from "../ui/dialog-prompt"
@@ -23,6 +28,12 @@ export const qcodeCommands = [
   { mode: "baseline", slash: "baseline", title: "Workspace change baseline" },
   { mode: "profiles", slash: "profiles", title: "Task profiles" },
   { mode: "recover", slash: "recover", title: "Recover with another model" },
+  { mode: "secrets", slash: "secrets", title: "Scan pending changes for credentials" },
+  { mode: "bookmarks", slash: "bookmarks", title: "Session bookmarks" },
+  { mode: "bundles", slash: "bundles", title: "Context bundles" },
+  { mode: "progress", slash: "progress", title: "Session progress" },
+  { mode: "labels", slash: "labels", title: "Project session labels" },
+  { mode: "history", slash: "command-history", title: "Qcode command history" },
 ] as const
 
 type Mode = (typeof qcodeCommands)[number]["mode"]
@@ -32,11 +43,55 @@ type Output = Awaited<ReturnType<API>>
 type Item = NonNullable<Output["items"]>[number]
 type Option = { value: string; title: string; description?: string }
 
+function ReportView(props: { title: string; text: string; back: () => void; copy?: () => void; attach?: () => void }) {
+  const theme = useTheme()
+  const dimensions = useTerminalDimensions()
+  const height = () => Math.max(1, Math.floor(dimensions().height * 0.6) - 6)
+  let scroll: ScrollBoxRenderable | undefined
+  Keymap.createLayer(() => ({
+    mode: "modal",
+    commands: [
+      { bind: "escape,return", title: "Back", group: "Dialog", run: props.back },
+      { bind: "up", title: "Scroll up", group: "Dialog", run: () => scroll?.scrollBy(-1) },
+      { bind: "down", title: "Scroll down", group: "Dialog", run: () => scroll?.scrollBy(1) },
+      { bind: "pageup", title: "Previous page", group: "Dialog", run: () => scroll?.scrollBy(-height()) },
+      { bind: "pagedown", title: "Next page", group: "Dialog", run: () => scroll?.scrollBy(height()) },
+      ...(props.copy ? [{ bind: "ctrl+c", title: "Copy", group: "Dialog", run: props.copy }] : []),
+      ...(props.attach ? [{ bind: "ctrl+enter", title: "Insert", group: "Dialog", run: props.attach }] : []),
+    ],
+  }))
+  return (
+    <DialogLayout
+      header={<DialogHeader title={props.title} onClose={props.back} />}
+      footer={{
+        actions: {
+          secondary: [
+            ...(props.copy ? [{ title: "Copy", key: "ctrl+c", onTrigger: props.copy }] : []),
+            ...(props.attach ? [{ title: "Insert", key: "ctrl+enter", onTrigger: props.attach }] : []),
+          ],
+          primary: [{ title: "Back", key: "enter", onTrigger: props.back }],
+        },
+      }}
+    >
+      <scrollbox ref={(value) => (scroll = value)} height={height()}>
+        <For each={props.text.split("\n")}>
+          {(line) => (
+            <text fg={theme.text.base} wrapMode="word">
+              {line || " "}
+            </text>
+          )}
+        </For>
+      </scrollbox>
+    </DialogLayout>
+  )
+}
+
 export function DialogQcode(props: {
   mode: Mode
   sessionID?: string
   prompt: () => PromptRef | undefined
   openSession: (id: string, messageID?: string) => void
+  toggleFocus?: () => void
 }) {
   const client = useClient()
   const location = useLocation().ref
@@ -45,10 +100,20 @@ export function DialogQcode(props: {
   const dialog = useDialog()
   const clipboard = useClipboard()
   const toast = useToast()
-  const theme = useTheme()
   const title = qcodeCommands.find((item) => item.mode === props.mode)!.title
-  const call = (input: Omit<Input, "location" | "sessionID">) =>
-    client.api.experimental.qcode.workspace({ ...input, location, sessionID: props.sessionID })
+  let recorded = false
+  const call = async (input: Omit<Input, "location" | "sessionID">) => {
+    const value = await client.api.experimental.qcode.workspace({ ...input, location, sessionID: props.sessionID })
+    if (!recorded && props.mode !== "history") {
+      recorded = true
+      const command = qcodeCommands.find((item) => item.mode === props.mode)
+      if (command)
+        void client.api.experimental.qcode
+          .workspace({ action: "record-command", id: command.slash, location })
+          .catch(() => undefined)
+    }
+    return value
+  }
   const show = () => dialog.replace(list)
   const fail = (error: unknown) => toast.error(error)
 
@@ -120,38 +185,28 @@ export function DialogQcode(props: {
 
   function report(heading: string, text: string, attach = false, back = show) {
     dialog.replace(() => (
-      <DialogLayout header={<DialogHeader title={heading} />}>
-        <scrollbox height={12} marginBottom={1}>
-          <For each={text.split("\n")}>
-            {(line) => (
-              <text fg={theme.text.base} wrapMode="word">
-                {line || " "}
-              </text>
-            )}
-          </For>
-        </scrollbox>
-        <DialogSelect
-          title="Actions"
-          options={[
-            { value: "copy", title: "Copy to clipboard" },
-            ...(attach ? [{ value: "insert", title: "Insert into composer" }] : []),
-            { value: "back", title: "Back" },
-          ]}
-          onCancel={back}
-          onSelect={async ({ value }) => {
-            try {
-              if (value === "copy") {
-                await clipboard.write(text)
-                toast.show({ message: "Copied", variant: "success" })
+      <ReportView
+        title={heading}
+        text={text}
+        back={back}
+        copy={() => {
+          void clipboard
+            .write(text)
+            .then(() => toast.show({ message: "Copied", variant: "success" }))
+            .catch(fail)
+        }}
+        attach={
+          attach
+            ? () => {
+                try {
+                  insert(text)
+                } catch (error) {
+                  fail(error)
+                }
               }
-              if (value === "insert") insert(text)
-              if (value === "back") back()
-            } catch (error) {
-              fail(error)
-            }
-          }}
-        />
-      </DialogLayout>
+            : undefined
+        }
+      />
     ))
   }
 
@@ -258,6 +313,86 @@ export function DialogQcode(props: {
           },
         )
       },
+    )
+  }
+
+  function editBundle(item?: Item) {
+    ask("Context bundle name", item?.title ?? "", (name) => {
+      ask("Project-relative files, one per line", item?.text ?? "", async (text) => {
+        await call({ action: "save-bundle", id: item?.id, title: name, text })
+        show()
+      })
+    })
+  }
+
+  function insertBundle(item: Item) {
+    const prompt = props.prompt()
+    if (!prompt) throw new Error("Open a session composer first.")
+    const directory = location?.directory ?? data.location.default().directory
+    const windows = /^[A-Za-z]:[\\/]|^\\\\/.test(directory)
+    const resolver = windows ? path.win32 : path.posix
+    prompt.setMode("normal")
+    dialog.clear()
+    for (const file of (item.text ?? "").split("\n").filter(Boolean)) {
+      prompt.attachMarkdown({ filename: file, uri: pathToFileURL(resolver.resolve(directory, file), { windows }).href })
+    }
+    prompt.focus()
+  }
+
+  function openItem(item: Item) {
+    if (!item.sessionID) return
+    dialog.clear()
+    props.openSession(item.sessionID, item.messageID ?? undefined)
+  }
+
+  function removeItem(item: Item, action: "delete-bundle" | "delete-bookmark") {
+    choose(
+      `Delete ${item.title}?`,
+      [
+        { value: "keep", title: "Keep" },
+        { value: "delete", title: "Delete" },
+      ],
+      async (value) => {
+        if (value === "delete") await call({ action, id: item.id })
+        show()
+      },
+    )
+  }
+
+  async function addBookmark() {
+    const result = await call({ action: "bookmark-candidates" })
+    choose(
+      "Choose a recent message",
+      (result.items ?? []).map((item) => ({
+        value: item.id,
+        title: item.title,
+        description: item.description ?? undefined,
+      })),
+      (id) => {
+        ask("Bookmark label", "", async (title) => {
+          await call({ action: "save-bookmark", id, title })
+          show()
+        })
+      },
+    )
+  }
+
+  function progress() {
+    const [result, { refetch }] = createResource(() =>
+      call({ action: "progress" })
+        .then((value) => ({ value, error: undefined }))
+        .catch((error) => ({ value: undefined, error: String(error) })),
+    )
+    const timer = setInterval(() => {
+      if (!result.loading) void refetch()
+    }, 2000)
+    onCleanup(() => clearInterval(timer))
+    return (
+      <ReportView
+        title="Session progress"
+        text={result()?.value?.text ?? result()?.error ?? "Loading…"}
+        back={() => dialog.clear()}
+      />
     )
   }
 
@@ -408,6 +543,7 @@ export function DialogQcode(props: {
   }
 
   function list() {
+    if (props.mode === "progress") return progress()
     if (props.mode === "search") {
       onMount(() => ask("Search project conversations", "", searchConversations, () => dialog.clear()))
       return null
@@ -429,6 +565,15 @@ export function DialogQcode(props: {
       const rows: Option[] = []
       if (props.mode === "prompts" || props.mode === "profiles")
         rows.push({ value: "new", title: props.mode === "prompts" ? "New prompt" : "Save current task profile" })
+      if (props.mode === "bundles") rows.push({ value: "new", title: "New context bundle" })
+      if (props.mode === "bookmarks" && props.sessionID) rows.push({ value: "new", title: "Bookmark a message" })
+      if (props.mode === "labels" && props.sessionID)
+        rows.push({
+          value: "edit-labels",
+          title: "Edit this session's labels",
+          description: value()?.text || "No labels",
+        })
+      if (props.mode === "secrets" && value()) rows.push({ value: "scan-report", title: "View scan summary" })
       if (props.mode === "baseline" && value() && !value()?.items)
         rows.push({ value: "capture", title: "Capture baseline now" })
       if (props.mode === "handoff" && value()?.text) rows.push({ value: "report", title: "View / copy handoff brief" })
@@ -467,11 +612,29 @@ export function DialogQcode(props: {
     return (
       <DialogSelect
         title={title}
-        description={loaded()?.error ?? value()?.text ?? (loaded.loading ? "Loading…" : undefined)}
+        description={
+          loaded()?.error ??
+          (props.mode === "labels" ? undefined : value()?.text) ??
+          (loaded.loading ? "Loading…" : undefined)
+        }
         options={options()}
         onSelect={async ({ value: selected }) => {
           try {
-            if (selected === "new") return props.mode === "prompts" ? editPrompt() : saveProfile()
+            if (selected === "new") {
+              if (props.mode === "bundles") return editBundle()
+              if (props.mode === "bookmarks") return await addBookmark()
+              return props.mode === "prompts" ? editPrompt() : saveProfile()
+            }
+            if (selected === "edit-labels")
+              return ask("Session labels (comma separated)", value()?.text ?? "", async (text) => {
+                await call({ action: "set-labels", text })
+                show()
+              })
+            if (selected === "scan-report")
+              return report(
+                title,
+                [value()?.text, ...items().map((item) => `${item.title}\n${item.description}`)].join("\n\n"),
+              )
             if (selected === "policy" && value()) return policyView(value()!)
             if (selected === "resume") {
               await call({ action: "recover" })
@@ -495,6 +658,53 @@ export function DialogQcode(props: {
               )
             const item = items().find((entry) => `item:${entry.id}` === selected)
             if (!item) return
+            if (props.mode === "bundles")
+              return choose(
+                item.title,
+                [
+                  { value: "use", title: "Insert file references" },
+                  { value: "edit", title: "Edit bundle" },
+                  { value: "delete", title: "Delete bundle" },
+                ],
+                (action) => {
+                  if (action === "use") return insertBundle(item)
+                  if (action === "edit") return editBundle(item)
+                  return removeItem(item, "delete-bundle")
+                },
+              )
+            if (props.mode === "bookmarks")
+              return choose(
+                item.title,
+                [
+                  { value: "open", title: "Jump to message" },
+                  { value: "delete", title: "Delete bookmark" },
+                ],
+                (action) => (action === "open" ? openItem(item) : removeItem(item, "delete-bookmark")),
+              )
+            if (props.mode === "labels") {
+              const result = await call({ action: "label-sessions", query: item.id })
+              return choose(
+                `Sessions labeled ${item.title}`,
+                (result.items ?? []).map((entry) => ({
+                  value: entry.id,
+                  title: entry.title,
+                  description: entry.description ?? undefined,
+                })),
+                (id) => {
+                  const session = result.items?.find((entry) => entry.id === id)
+                  if (session) openItem(session)
+                },
+              )
+            }
+            if (props.mode === "history") {
+              if (item.id === "focus") {
+                dialog.clear()
+                return props.toggleFocus?.()
+              }
+              const command = qcodeCommands.find((command) => command.slash === item.id && command.mode !== "history")
+              if (command) dialog.replace(() => <DialogQcode {...props} mode={command.mode} />)
+              return
+            }
             if (props.mode === "prompts" || props.mode === "profiles") return libraryItem(item)
             if (props.mode === "checks") {
               if (item.id.startsWith("run:")) return checkRun(item.id.slice(4))

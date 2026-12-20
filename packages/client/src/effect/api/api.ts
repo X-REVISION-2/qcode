@@ -3291,6 +3291,20 @@ export type ExperimentalQcodeWorkspaceInput = {
     | "baseline"
     | "capture-baseline"
     | "recover"
+    | "secrets"
+    | "bookmarks"
+    | "bookmark-candidates"
+    | "save-bookmark"
+    | "delete-bookmark"
+    | "bundles"
+    | "save-bundle"
+    | "delete-bundle"
+    | "progress"
+    | "labels"
+    | "set-labels"
+    | "label-sessions"
+    | "history"
+    | "record-command"
   readonly sessionID?: Session.ID | undefined
   readonly id?: string | undefined
   readonly title?: string | undefined
