@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { lstat } from "node:fs/promises"
 import path from "node:path"
-import { Effect, Schema, Scope } from "effect"
+import { DateTime, Effect, Schema, Scope } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { InvalidRequestError } from "@opencode/protocol/errors"
 import { WorkspaceInput, WorkspaceOutput } from "@opencode/protocol/groups/qcode"
@@ -15,8 +15,10 @@ import { SessionSearch } from "@opencode/core/session/search"
 import { SessionExecution } from "@opencode/core/session/execution"
 import { Project } from "@opencode/schema/project"
 import { Agent } from "@opencode/schema/agent"
+import { SessionMessage } from "@opencode/schema/session-message"
 import { QcodePolicy } from "@opencode/core/qcode/policy"
 import { QcodeWorkspace } from "@opencode/core/qcode/workspace"
+import { scanSecrets } from "@opencode/core/qcode/secrets"
 import { Api } from "../api"
 
 type Input = typeof WorkspaceInput.Type
@@ -28,6 +30,8 @@ const Entry = Schema.Struct({
   text: Schema.optional(Schema.String),
   model: Schema.optional(Model.Ref),
   agent: Schema.optional(Agent.ID),
+  sessionID: Schema.optional(Session.ID),
+  messageID: Schema.optional(Schema.String),
 })
 const decodeEntry = Schema.decodeUnknownOption(Entry)
 const error = (message: string) => new InvalidRequestError({ message })
@@ -49,6 +53,24 @@ const present = (filename: string) =>
 
 type Check = { project: string; controller: AbortController; state: Output; created: number }
 const checks = new Map<string, Check>()
+const historyCommands = [
+  "local-only",
+  "doctor",
+  "budget",
+  "prompts",
+  "handoff",
+  "verify",
+  "search-sessions",
+  "baseline",
+  "profiles",
+  "recover",
+  "secrets",
+  "bookmarks",
+  "bundles",
+  "progress",
+  "labels",
+  "focus",
+]
 
 export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers) =>
   Effect.gen(function* () {
@@ -85,6 +107,247 @@ export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers)
         })
 
       switch (input.action) {
+        case "secrets": {
+          const dir = yield* localDirectory
+          return yield* attempt(() => scanSecrets(dir))
+        }
+        case "bundles":
+        case "bookmarks": {
+          const kind = input.action === "bundles" ? "bundle" : "bookmark"
+          const { entries } = yield* kv.scan({ prefix: `qcode:${kind}:${project}:`, limit: 1000 })
+          const items: Item[] = []
+          for (const { value } of entries) {
+            const entry = decodeEntry(value)
+            if (entry._tag !== "Some") continue
+            if (kind === "bookmark") {
+              if (!entry.value.sessionID) continue
+              const session = yield* store.get(entry.value.sessionID)
+              if (!session || !matchesProject(location, session)) continue
+              items.push({
+                ...entry.value,
+                directory: session.location.directory,
+                description: session.title ?? "Untitled session",
+              })
+            } else items.push(entry.value)
+          }
+          return { items: items.sort((a, b) => a.title.localeCompare(b.title)) }
+        }
+        case "save-bundle": {
+          const title = input.title?.trim()
+          if (!title || title.length > 100) return yield* error("Enter a name of 1–100 characters.")
+          const files = [
+            ...new Set(
+              (input.text ?? "")
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter(Boolean),
+            ),
+          ]
+          if (
+            !files.length ||
+            files.length > 100 ||
+            files.some(
+              (file) =>
+                file.length > 500 ||
+                /[\x00-\x1f]/.test(file) ||
+                path.isAbsolute(file) ||
+                /^[A-Za-z]:/.test(file) ||
+                file.startsWith("\\") ||
+                file.split(/[/\\]/).includes(".."),
+            )
+          )
+            return yield* error("Enter 1–100 project-relative file paths, one per line.")
+          const id = input.id ?? randomUUID()
+          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return yield* error("Invalid bundle ID.")
+          const key = `qcode:bundle:${project}:${id}`
+          if (input.id && !(yield* kv.get(key))) return yield* error("This bundle was removed.")
+          yield* kv.set(key, { id, title, text: files.join("\n") })
+          return { id }
+        }
+        case "bookmark-candidates": {
+          const session = yield* requireSession
+          const messages = yield* store
+            .messagesWithRefs({ sessionID: session.id, order: "desc", limit: 200 })
+            .pipe(Effect.mapError((err) => error(err.message)))
+          return {
+            items: messages.flatMap((message) => {
+              const text =
+                message.type === "user"
+                  ? message.text
+                  : message.type === "assistant"
+                    ? message.content
+                        .filter((part) => part.type === "text")
+                        .map((part) => part.text)
+                        .join("\n")
+                    : ""
+              return text.trim()
+                ? [
+                    {
+                      id: message.id,
+                      title: `${message.type === "user" ? "You" : "Assistant"}: ${short(text.replace(/\s+/g, " "), 100)}`,
+                      description: new Date(DateTime.toEpochMillis(message.time.created)).toLocaleString(),
+                    },
+                  ]
+                : []
+            }),
+          }
+        }
+        case "save-bookmark": {
+          const session = yield* requireSession
+          const title = input.title?.trim()
+          const messageID = Schema.decodeUnknownOption(SessionMessage.ID)(input.id)
+          if (!title || title.length > 100 || messageID._tag !== "Some")
+            return yield* error("Choose a message and enter a label of 1–100 characters.")
+          const message = yield* store.messageWithRefs(messageID.value)
+          if (!message || message.sessionID !== session.id) return yield* error("Message is no longer in this session.")
+          const id = randomUUID()
+          yield* kv.set(`qcode:bookmark:${project}:${id}`, {
+            id,
+            title,
+            sessionID: session.id,
+            messageID: messageID.value,
+          })
+          return { id }
+        }
+        case "delete-bundle":
+        case "delete-bookmark": {
+          if (!input.id || !/^[a-zA-Z0-9_-]{1,64}$/.test(input.id)) return yield* error("Invalid entry ID.")
+          yield* kv.remove(`qcode:${input.action === "delete-bundle" ? "bundle" : "bookmark"}:${project}:${input.id}`)
+          return {}
+        }
+        case "set-labels": {
+          const session = yield* requireSession
+          const labels = [
+            ...new Set(
+              (input.text ?? "")
+                .split(",")
+                .map((label) => label.trim())
+                .filter(Boolean),
+            ),
+          ]
+          if (labels.length > 12 || labels.some((label) => label.length > 40 || /[\x00-\x1f]/.test(label)))
+            return yield* error("Use up to 12 comma-separated labels of at most 40 characters.")
+          const key = `qcode:labels:${project}:${session.id}`
+          if (labels.length)
+            yield* kv.set(key, {
+              id: session.id,
+              title: session.title ?? "Untitled session",
+              text: labels.join(", "),
+              sessionID: session.id,
+            })
+          else yield* kv.remove(key)
+          return {}
+        }
+        case "labels":
+        case "label-sessions": {
+          const { entries } = yield* kv.scan({ prefix: `qcode:labels:${project}:`, limit: 1000 })
+          const groups = new Map<string, Set<string>>()
+          const items: Item[] = []
+          let current = ""
+          for (const { value } of entries) {
+            const entry = decodeEntry(value)
+            if (entry._tag !== "Some" || !entry.value.sessionID) continue
+            const session = yield* store.get(entry.value.sessionID)
+            if (!session || !matchesProject(location, session)) continue
+            const labels = (entry.value.text ?? "").split(", ").filter(Boolean)
+            if (session.id === input.sessionID) current = labels.join(", ")
+            for (const label of labels) {
+              const group = groups.get(label) ?? new Set<string>()
+              group.add(session.id)
+              groups.set(label, group)
+            }
+            if (labels.includes(input.query ?? ""))
+              items.push({
+                id: session.id,
+                title: session.title ?? "Untitled session",
+                description: labels.join(", "),
+                sessionID: session.id,
+                directory: session.location.directory,
+              })
+          }
+          return input.action === "label-sessions"
+            ? { items }
+            : {
+                text: current,
+                items: [...groups]
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([label, sessions]) => ({
+                    id: label,
+                    title: label,
+                    description: `${sessions.size} session(s)`,
+                  })),
+              }
+        }
+        case "progress": {
+          const session = yield* requireSession
+          const active = yield* execution.isActive(session.id)
+          const messages = yield* store
+            .messagesWithRefs({ sessionID: session.id, order: "asc" })
+            .pipe(Effect.mapError((err) => error(err.message)))
+          const start = session.time.busy ? DateTime.toEpochMillis(session.time.busy) : undefined
+          const end = active ? Date.now() : session.time.idle ? DateTime.toEpochMillis(session.time.idle) : undefined
+          const allTools = messages
+            .filter((message) => message.type === "assistant")
+            .flatMap((message) => message.content.filter((part) => part.type === "tool"))
+          const tools = allTools.filter(
+            (tool) => start === undefined || DateTime.toEpochMillis(tool.time.created) >= start,
+          )
+          const running = tools.filter((tool) => tool.state.status === "running" || tool.state.status === "streaming")
+          const completed = tools.filter((tool) => tool.state.status === "completed").length
+          const failed = tools.filter((tool) => tool.state.status === "error").length
+          const lastTodo = allTools
+            .filter((tool) => tool.name === "todowrite" && tool.state.status === "completed")
+            .at(-1)
+          const todoState = lastTodo?.state.status === "completed" ? lastTodo.state : undefined
+          const todos = Array.isArray(todoState?.input.todos)
+            ? todoState.input.todos
+            : Array.isArray(todoState?.metadata?.todos)
+              ? todoState.metadata.todos
+              : []
+          const pending = todos.flatMap((item) =>
+            item &&
+            typeof item === "object" &&
+            !Array.isArray(item) &&
+            (item.status === "pending" || item.status === "in_progress") &&
+            typeof item.content === "string"
+              ? [item.content]
+              : [],
+          )
+          const seconds =
+            start !== undefined && end !== undefined ? Math.max(0, Math.floor((end - start) / 1000)) : undefined
+          return {
+            text: [
+              `Status: ${active ? "Working" : (session.outcome ?? "Idle")}`,
+              `Elapsed: ${seconds === undefined ? "—" : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}`,
+              `Tool calls: ${completed} completed · ${failed} failed`,
+              `Current activity: ${running.length ? running.map((tool) => tool.name).join(", ") : active ? "Waiting for the next model or tool step" : "Idle"}`,
+              `Remaining to-dos (${pending.length}):`,
+              ...pending.map((todo) => `- ${todo}`),
+            ].join("\n"),
+          }
+        }
+        case "record-command": {
+          if (!input.id || !historyCommands.includes(input.id)) return yield* error("Unknown Qcode command.")
+          yield* kv.set(`qcode:history:${project}:${input.id}`, {
+            id: input.id,
+            title: `/${input.id}`,
+            text: String(Date.now()),
+          })
+          return {}
+        }
+        case "history": {
+          const { entries } = yield* kv.scan({ prefix: `qcode:history:${project}:`, limit: 1000 })
+          return {
+            items: entries
+              .flatMap(({ value }) => {
+                const item = decodeEntry(value)
+                return item._tag === "Some" && historyCommands.includes(item.value.id)
+                  ? [{ ...item.value, description: new Date(Number(item.value.text)).toLocaleString() }]
+                  : []
+              })
+              .sort((a, b) => Number(b.text) - Number(a.text)),
+          }
+        }
         case "policy": {
           if (!input.sessionID)
             return {

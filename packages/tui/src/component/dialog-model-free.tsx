@@ -5,7 +5,8 @@ import { useLocal } from "../context/local"
 import { useLocation } from "../context/location"
 import { modelPreferenceKey } from "../model-preference"
 import { DialogSelect } from "../ui/dialog-select"
-import { FavoriteMarker, ModelDetail, isFreeModel, prioritizeFavorites } from "./model-options"
+import { useDialog } from "../ui/dialog"
+import { FavoriteMarker, ModelCard, ModelDetail, isFreeModel, prioritizeFavorites } from "./model-options"
 
 /** Model picker for users without a connected provider, under the "new-designs" experiment. */
 export function DialogFreeModels(props: {
@@ -13,6 +14,7 @@ export function DialogFreeModels(props: {
   onConnect: () => void
 }) {
   const local = useLocal()
+  const dialog = useDialog()
   const data = useData()
   const location = useLocation()
   const [query, setQuery] = createSignal("")
@@ -58,6 +60,20 @@ export function DialogFreeModels(props: {
       description="Connect a provider for access to more models"
       options={options()}
       actions={[
+        {
+          command: "model.dialog.card",
+          title: "Model card",
+          bind: "ctrl+g",
+          onTrigger: (option) => {
+            const model = data.location.model
+              .list(location.ref)
+              ?.find((model) => model.providerID === option.value.providerID && model.id === option.value.modelID)
+            if (model)
+              dialog.replace(() => (
+                <ModelCard model={model} close={() => dialog.replace(() => <DialogFreeModels {...props} />)} />
+              ))
+          },
+        },
         {
           command: "model.dialog.provider",
           title: "connect provider",

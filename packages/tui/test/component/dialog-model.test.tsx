@@ -84,6 +84,16 @@ test("opens the free models list without a connection or a configured provider",
   setup.dialog.replace(() => <DialogModel />)
   await setup.renderOnce()
   expect(setup.captureCharFrame()).toContain("Free models")
+  setup.mockInput.pressKey("g", { ctrl: true })
+  await setup.renderOnce()
+  const card = setup.captureCharFrame()
+  expect(card).toContain("Free Model")
+  expect(card).toContain("Context window")
+  expect(card).toContain("Output limit")
+  expect(card).toContain("Back to model picker")
+  setup.mockInput.pressKey("RETURN")
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).toContain("Free models")
 })
 
 test("checks the connection in the session location instead of the launch directory", async () => {
@@ -121,7 +131,15 @@ test("checks the connection in the session location instead of the launch direct
           data: [
             { id: "opencode", name: "OpenCode", activation: "auto", package: "opencode" },
             ...(inSession
-              ? [{ id: "deepseek", name: "DeepSeek", integrationID: "deepseek", activation: "enabled", package: "deepseek" }]
+              ? [
+                  {
+                    id: "deepseek",
+                    name: "DeepSeek",
+                    integrationID: "deepseek",
+                    activation: "enabled",
+                    package: "deepseek",
+                  },
+                ]
               : []),
           ],
         })

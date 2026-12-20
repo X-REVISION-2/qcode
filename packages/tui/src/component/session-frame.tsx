@@ -25,7 +25,7 @@ import { useToast } from "../ui/toast"
 import { TerminalPane } from "./terminal-pane"
 import { PanelHost } from "./panel-host"
 
-export function SessionFrame(props: { sessionID: string; verticalTabsWidth: number }) {
+export function SessionFrame(props: { sessionID: string; verticalTabsWidth: number; focusMode?: boolean }) {
   const sessions = useSessionTerminals()
   const prompt = usePromptRef()
   const config = useConfig()
@@ -87,7 +87,7 @@ export function SessionFrame(props: { sessionID: string; verticalTabsWidth: numb
     const current = panels.current()
     if (current?.sessionID === props.sessionID) return current
   })
-  const fullscreen = () => activePanel() !== undefined && panels.presentation() === "fullscreen"
+  const fullscreen = () => !props.focusMode && activePanel() !== undefined && panels.presentation() === "fullscreen"
   createEffect(
     on([activePanel, () => selectedTerminal()?.id], ([panel, terminal], previous) => {
       if (panel && panel !== previous?.[0]) {
@@ -107,6 +107,7 @@ export function SessionFrame(props: { sessionID: string; verticalTabsWidth: numb
     return (config.data.session?.sidebar ?? "auto") === "auto" && wide()
   })
   const rightPane = createMemo(() => {
+    if (props.focusMode) return
     if (activePanel()) return "panel"
     if (sidebarOpen() && sidebarVisible()) return "sidebar"
     if (selectedTerminal()) return "terminal"

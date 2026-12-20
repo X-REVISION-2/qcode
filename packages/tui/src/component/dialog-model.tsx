@@ -12,7 +12,14 @@ import { modelPreferenceKey } from "../model-preference"
 import { useLocation } from "../context/location"
 import { useNewDesigns } from "../config"
 import { DialogFreeModels } from "./dialog-model-free"
-import { FavoriteMarker, isFreeModel, prioritizeFavorites, sortModelOptions } from "./model-options"
+import {
+  FavoriteMarker,
+  ModelCard,
+  ModelDetail,
+  isFreeModel,
+  prioritizeFavorites,
+  sortModelOptions,
+} from "./model-options"
 
 export function DialogModel(props: { integrationID?: string }) {
   const local = useLocal()
@@ -60,6 +67,7 @@ function DialogConnectedModels(props: {
   onConnect: () => void
 }) {
   const local = useLocal()
+  const dialog = useDialog()
   const newDesigns = useNewDesigns()
   const data = useData()
   const location = useLocation()
@@ -119,6 +127,7 @@ function DialogConnectedModels(props: {
             searchDescription: newDesigns() ? (provider?.name ?? model.providerID) : undefined,
             searchFooter: newDesigns() ? (trailing(model, favorite) ?? "") : undefined,
             free: isFreeModel(model),
+            detail: () => <ModelDetail model={model} />,
             onSelect() {
               props.onSelect(model.providerID, model.id)
             },
@@ -158,6 +167,7 @@ function DialogConnectedModels(props: {
             description: provider?.name ?? model.providerID,
             category,
             footer: trailing(model, isFavorite(item)),
+            detail: () => <ModelDetail model={model} />,
             onSelect: () => {
               props.onSelect(model.providerID, model.id)
             },
@@ -208,6 +218,20 @@ function DialogConnectedModels(props: {
       titlePlaceholder="Search models"
       options={options()}
       actions={[
+        {
+          command: "model.dialog.card",
+          title: "Model card",
+          bind: "ctrl+g",
+          onTrigger: (option) => {
+            const model = models().find(
+              (model) => model.providerID === option.value.providerID && model.id === option.value.modelID,
+            )
+            if (model)
+              dialog.replace(() => (
+                <ModelCard model={model} close={() => dialog.replace(() => <DialogConnectedModels {...props} />)} />
+              ))
+          },
+        },
         {
           command: "model.dialog.provider",
           title: newDesigns()

@@ -8,7 +8,7 @@ import { SessionEvent } from "@opencode/core/session/event"
 import { Session } from "@opencode/schema/session"
 import { Money } from "@opencode/schema/money"
 import { WorkspaceOutput } from "@opencode/protocol/groups/qcode"
-import { initRepo } from "../../core/test/fixture/git"
+import { git, initRepo } from "../../core/test/fixture/git"
 import { tempGlobalLayer } from "../../core/test/fixture/global"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
@@ -117,6 +117,45 @@ it.live(
       })
       expect((yield* workspace("profiles")).items![0]!.id).toBe(profile.id!)
       expect((yield* workspace("doctor")).items!.map((item) => item.id)).toContain("git")
+      const bundle = yield* workspace("save-bundle", {
+        title: "Review files",
+        text: "package.json\nbefore.txt\npackage.json",
+      })
+      expect((yield* workspace("bundles")).items).toEqual([
+        { id: bundle.id!, title: "Review files", text: "package.json\nbefore.txt" },
+      ])
+      expect((yield* workspace("bundles", {}, other.path)).items).toEqual([])
+      expect(yield* workspace("save-bundle", { title: "Outside", text: "../outside" }).pipe(Effect.isFailure)).toBe(
+        true,
+      )
+      yield* workspace("delete-bundle", { id: bundle.id })
+      expect((yield* workspace("bundles")).items).toEqual([])
+      yield* workspace("record-command", { id: "bundles" })
+      expect((yield* workspace("history")).items?.[0]?.id).toBe("bundles")
+      const fakeToken = "ghp_" + "a".repeat(36)
+      yield* Effect.promise(() => writeFile(path.join(project.path, "credential-fixture.txt"), `token=${fakeToken}`))
+      const scan = yield* workspace("secrets")
+      expect(
+        scan.items?.some(
+          (item) => item.title === "credential-fixture.txt:1" && item.description?.includes("GitHub token"),
+        ),
+      ).toBe(true)
+      expect(JSON.stringify(scan)).not.toContain(fakeToken)
+      yield* Effect.promise(async () => {
+        await git(project.path, "add", "credential-fixture.txt")
+        await writeFile(
+          path.join(project.path, "credential-fixture.txt"),
+          `token=${fakeToken}\n-----BEGIN PRIVATE KEY-----\n`,
+        )
+      })
+      const diffScan = yield* workspace("secrets")
+      expect(diffScan.items?.some((item) => item.description?.includes("Staged"))).toBe(true)
+      expect(
+        diffScan.items?.some(
+          (item) => item.title === "credential-fixture.txt:2" && item.description?.includes("Unstaged"),
+        ),
+      ).toBe(true)
+      expect(JSON.stringify(diffScan)).not.toContain(fakeToken)
 
       yield* workspace("set-policy", { policy: { localOnly: true, spendLimit: 1 } })
       const sessionID = (yield* call("/api/session", "POST", {
@@ -167,6 +206,30 @@ it.live(
       expect(handoff.text).toContain("Recovered response")
       const results = yield* workspace("search", { query: "Distinctive workspace recovery marker" })
       expect(results.items!.some((item) => item.sessionID === sessionID && item.messageID)).toBe(true)
+      const candidates = yield* workspace("bookmark-candidates", { sessionID })
+      const candidate = candidates.items!.find((item) => item.title.includes("Distinctive workspace recovery marker"))!
+      expect(candidate).toBeDefined()
+      const bookmark = yield* workspace("save-bookmark", { sessionID, id: candidate.id, title: "Original request" })
+      expect((yield* workspace("bookmarks")).items).toContainEqual({
+        id: bookmark.id!,
+        title: "Original request",
+        sessionID: Session.ID.make(sessionID),
+        messageID: candidate.id,
+        directory: project.path,
+        description: "Workspace session",
+      })
+      expect((yield* workspace("bookmarks", {}, other.path)).items).toEqual([])
+      yield* workspace("delete-bookmark", { id: bookmark.id })
+      expect((yield* workspace("bookmarks")).items).toEqual([])
+      yield* workspace("set-labels", { sessionID, text: "Bugfix, Release, Bugfix" })
+      expect((yield* workspace("labels", { sessionID })).text).toBe("Bugfix, Release")
+      expect((yield* workspace("label-sessions", { query: "Release" })).items?.[0]?.sessionID).toBe(
+        Session.ID.make(sessionID),
+      )
+      expect((yield* workspace("label-sessions", { query: "Release" }, other.path)).items).toEqual([])
+      yield* workspace("set-labels", { sessionID, text: "" })
+      expect((yield* workspace("labels", { sessionID })).items).toEqual([])
+      expect((yield* workspace("progress", { sessionID })).text).toContain("Status: succeeded")
       const bus = Context.get(server.context, Bus.Service)
       yield* bus.publish(SessionEvent.UsageRecorded, {
         sessionID: Session.ID.make(childID),

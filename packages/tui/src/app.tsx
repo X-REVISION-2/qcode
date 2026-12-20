@@ -594,6 +594,13 @@ function App(props: { earlyHome?: boolean }) {
     },
   })
   const [openSessions, setOpenSessions] = createSignal<SessionInfo[]>([])
+  const [focusMode, setFocusMode] = createSignal(false)
+  const toggleFocusMode = () => {
+    setFocusMode((value) => !value)
+    dialog.clear()
+    promptRef.current?.focus()
+    void client.api.experimental.qcode.workspace({ action: "record-command", id: "focus", location: location.ref }).catch(() => undefined)
+  }
   // Toast once when an MCP server enters a failed or needs-auth state so the user knows to act,
   // without having to open the status panel. Tracking the last alerted status avoids re-toasting
   // the same problem on every refresh while still re-alerting if the state changes.
@@ -659,7 +666,7 @@ function App(props: { earlyHome?: boolean }) {
     route.data.type === "session" &&
     panels.current()?.sessionID === route.data.sessionID &&
     panels.presentation() === "fullscreen"
-  const tabsVisible = () => tabsAvailable() && !fullscreenPanel()
+  const tabsVisible = () => tabsAvailable() && !fullscreenPanel() && !focusMode()
   const verticalTabsVisible = () => tabsVisible() && tabsVertical()
 
   // Measure the prospective split layout, even while full-screen hides the tabs.
@@ -957,13 +964,25 @@ function App(props: { earlyHome?: boolean }) {
         title: feature.title,
         category: "Qcode",
         slash: { name: feature.slash },
-        run: () => dialog.replace(() => <DialogQcode
-          mode={feature.mode}
-          sessionID={route.data.type === "session" ? route.data.sessionID : undefined}
-          prompt={() => promptRef.current ?? undefined}
-          openSession={(sessionID, messageID) => route.navigate({ type: "session", sessionID, messageID })}
-        />),
+        run: () =>
+          dialog.replace(() => (
+            <DialogQcode
+              mode={feature.mode}
+              sessionID={route.data.type === "session" ? route.data.sessionID : undefined}
+              prompt={() => promptRef.current ?? undefined}
+              openSession={(sessionID, messageID) => route.navigate({ type: "session", sessionID, messageID })}
+              toggleFocus={toggleFocusMode}
+            />
+          )),
       })),
+      {
+        name: "qcode.focus",
+        title: focusMode() ? "Exit focus mode" : "Enter focus mode",
+        category: "Qcode",
+        slash: { name: "focus" },
+        bind: "ctrl+shift+f",
+        run: toggleFocusMode,
+      },
       {
         name: "project.knowledge",
         title: "Open project knowledge",
@@ -1604,6 +1623,7 @@ function App(props: { earlyHome?: boolean }) {
                       <SessionFrame
                         sessionID={sessionID}
                         verticalTabsWidth={verticalTabsVisible() ? tabsResize.size() : 0}
+                        focusMode={focusMode()}
                       />
                     )}
                   </Show>
