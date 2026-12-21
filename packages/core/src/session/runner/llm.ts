@@ -1,6 +1,6 @@
 export * as SessionRunnerLLM from "./llm.js"
 
-import { Message, type LLMRequest, type ToolEntry } from "@opencode/ai/effect"
+import { Message, SystemPart, type LLMRequest, type ToolEntry } from "@opencode/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { KV } from "../../kv.js"
@@ -31,6 +31,7 @@ import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
 import { SessionMessageTable } from "../sql.js"
+import { SessionSystemPrompt } from "../system-prompt.js"
 import { SessionTitle } from "../title.js"
 import { toSessionError } from "../to-session-error.js"
 import { DrainResult, Service, type Interface } from "./index.js"
@@ -392,6 +393,20 @@ const layer = Layer.effect(
           initial: loaded.initial,
           messages: loaded.messages,
         })
+        // Keep the preference separate from the first part replaced by model-specific prompt hooks.
+        if (!loaded.session.parentID) {
+          const style = Config.latest(yield* config.entries(), "agent_behavior") ?? "qcode"
+          const guidance = SessionSystemPrompt.behavior[style]
+          if (guidance) {
+            transcript.system.splice(
+              1,
+              0,
+              SystemPart.make(
+                `# Preferred working style\n${guidance} Follow explicit user, project and agent instructions when they differ.`,
+              ),
+            )
+          }
+        }
         const prepared = yield* context.request
           .primary({
             session: loaded.session,

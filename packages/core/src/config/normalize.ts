@@ -225,6 +225,7 @@ export function normalize(input: unknown): Result {
     $schema: Info.fields.$schema,
     shell: Info.fields.shell,
     default_agent: Info.fields.default_agent,
+    agent_behavior: Info.fields.agent_behavior,
     share: Info.fields.share,
     enterprise: Info.fields.enterprise,
     username: Info.fields.username,

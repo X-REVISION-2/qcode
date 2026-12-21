@@ -95,6 +95,26 @@ const provider = {
 }
 
 describe("Config", () => {
+  it.live("persists the global working style and ignores project overrides", () =>
+    Effect.gen(function* () {
+      const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir()))
+      const global = path.join(tmp.path, "global")
+      yield* Effect.promise(() => fs.writeFile(path.join(tmp.path, "opencode.json"), '{"agent_behavior":"gemini"}'))
+      yield* Effect.gen(function* () {
+        const config = yield* Config.Service
+        expect(Config.latest(yield* config.entries(), "agent_behavior")).toBeUndefined()
+        yield* config.update!({ agent_behavior: "claude" })
+        expect(Config.latest(yield* config.entries(), "agent_behavior")).toBe("claude")
+      }).pipe(Effect.provide(testLayer(tmp.path, global)))
+      yield* Effect.gen(function* () {
+        const config = yield* Config.Service
+        expect(Config.latest(yield* config.entries(), "agent_behavior")).toBe("claude")
+        yield* config.update!({ agent_behavior: "qcode" })
+        expect(Config.latest(yield* config.entries(), "agent_behavior")).toBe("qcode")
+      }).pipe(Effect.provide(testLayer(tmp.path, global)))
+    }),
+  )
+
   it.live("writes fallbacks to global settings and ignores workspace fallback targets", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {

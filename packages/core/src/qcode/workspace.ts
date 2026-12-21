@@ -153,7 +153,7 @@ export async function snapshot(directory: string): Promise<Baseline> {
   const root = await execute(directory, "git", ["rev-parse", "--show-toplevel"])
   if (root.code !== 0) throw new Error("This directory is not in a Git repository.")
   const repo = root.output.trimEnd()
-  const head = await execute(repo, "git", ["rev-parse", "HEAD"])
+  const head = await execute(repo, "git", ["rev-parse", "--verify", "HEAD"])
   const changes = await execute(repo, "git", [
     "status",
     "--porcelain=v1",
@@ -214,15 +214,19 @@ export const captureBaseline = Effect.fn("Qcode.captureBaseline")(function* (
 })
 
 export async function compare(baseline: Baseline, current: Baseline) {
-  const committed =
-    baseline.head !== current.head && baseline.head !== "unborn" && current.head !== "unborn"
-      ? await execute(current.directory, "git", ["diff", "--name-only", "-z", baseline.head, current.head])
-      : undefined
-  const committedPaths = new Set(
-    committed?.code === 0 && !committed.output.startsWith("[Earlier output truncated]")
-      ? committed.output.split("\0").filter(Boolean)
-      : [],
-  )
+  const committedPaths = new Set<string>()
+  if (baseline.head !== current.head && current.head !== "unborn") {
+    // Before the first commit the comparison tree is empty, even if several commits have since landed.
+    const args =
+      baseline.head === "unborn"
+        ? ["ls-tree", "-r", "--name-only", "-z", current.head]
+        : ["diff", "--name-only", "-z", baseline.head, current.head, "--"]
+    const committed = await execute(current.directory, "git", args)
+    if (committed.code !== 0) throw new Error("Git could not compare the saved baseline with the current commit.")
+    if (committed.output.startsWith("[Earlier output truncated]\n"))
+      throw new Error("The committed file list is too large to compare reliably.")
+    for (const name of committed.output.split("\0")) if (name) committedPaths.add(name)
+  }
   const names = new Set([...Object.keys(baseline.files), ...Object.keys(current.files), ...committedPaths])
   return [...names]
     .sort()

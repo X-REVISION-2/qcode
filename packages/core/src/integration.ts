@@ -392,6 +392,9 @@ const layer = Layer.effect(
           type: "credential" as const,
           id: credential.id,
           label: credential.label,
+          ...(credential.value.type === "oauth" && typeof credential.value.metadata?.email === "string"
+            ? { identity: credential.value.metadata.email }
+            : {}),
           method: credential.value.type,
         }))
         .toReversed()

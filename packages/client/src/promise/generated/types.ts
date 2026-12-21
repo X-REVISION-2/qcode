@@ -419,6 +419,16 @@ export type WebSearchResult = { url: string; title?: string; content?: string; t
 
 export type UsageLimitsMeter = { percent: number; limited: boolean; resetsAt: number }
 
+export type UsageLimitsAccountMeter = {
+  label: string
+  window?: "5h" | "7d" | "monthly"
+  usedPercent?: number
+  resetsAt?: number
+  used?: number
+  limit?: number
+  currency?: string
+}
+
 export type UsageLimitsMistralBudget = {
   usedPercent: number
   remaining: number
@@ -846,6 +856,7 @@ export type ConnectionCredentialInfo = {
   type: "credential"
   id: CredentialID
   label: string
+  identity?: string
   method: "key" | "oauth" | "external"
   status?: ConnectionStatus
 }
@@ -1094,6 +1105,20 @@ export type VcsInfo = { provider?: string; branch: VcsBranch }
 export type WebSearchProvider = { id: WebSearchID; name: string }
 
 export type UsageLimitsGo = { rolling: UsageLimitsMeter; weekly: UsageLimitsMeter; monthly: UsageLimitsMeter }
+
+export type UsageLimitsAccount = {
+  integrationID: string
+  connectionID?: string
+  provider: string
+  label: string
+  identity?: string
+  method: "key" | "oauth" | "external" | "env"
+  active: boolean
+  status: "available" | "unsupported" | "unavailable"
+  plan?: string
+  usageURL?: string
+  meters: Array<UsageLimitsAccountMeter>
+}
 
 export type UsageLimitsMistral = { api: UsageLimitsMistralBudget; vibe: UsageLimitsMistralBudget }
 
@@ -2613,6 +2638,7 @@ export type ConfigEntry =
         $schema?: string
         shell?: string
         model?: string | { providerID: string; model: string; variant?: string }
+        agent_behavior?: "qcode" | "claude" | "codex" | "gemini"
         default_agent?: string
         update?: "disable" | "notify" | "auto"
         share?: "manual" | "auto" | "disabled"
@@ -5307,6 +5333,12 @@ export type ExperimentalUsageLimitsInput = {
 
 export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data: UsageLimitsInfo | null }
 
+export type ExperimentalUsageAccountsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalUsageAccountsOutput = { location: LocationPublicRef; data: Array<UsageLimitsAccount> }
+
 export type ExperimentalUsageMistralInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -5324,6 +5356,7 @@ export type ConfigGetOutput = Array<ConfigEntry>
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
 export type ExperimentalConfigUpdateInput = {
+  readonly agent_behavior?: "qcode" | "claude" | "codex" | "gemini" | undefined
   readonly shell?: string | null | undefined
   readonly experimental?:
     | { readonly model_fallbacks?: ReadonlyArray<string>; readonly go_failover?: string | null }
@@ -5465,11 +5498,31 @@ export type ExperimentalQcodeWorkspaceInput = {
     | "label-sessions"
     | "history"
     | "record-command"
+    | "draft-check"
+    | "context"
+    | "worktrees"
+    | "activity"
+    | "scrub-export"
+    | "pins"
+    | "toggle-pin"
+    | "permission-history"
+    | "compare"
+    | "compare-candidates"
+    | "dev-tasks"
+    | "save-dev-task"
+    | "delete-dev-task"
+    | "start-dev-task"
+    | "stop-dev-task"
+    | "dev-task-output"
   readonly sessionID?: string | null | undefined
   readonly id?: string | null | undefined
   readonly title?: string | null | undefined
   readonly text?: string | null | undefined
   readonly query?: string | null | undefined
+  readonly files?: ReadonlyArray<string> | null | undefined
+  readonly skills?: ReadonlyArray<string> | null | undefined
+  readonly redactPaths?: boolean | null | undefined
+  readonly includeTools?: boolean | null | undefined
   readonly policy?:
     | { readonly localOnly?: boolean | null; readonly spendLimit?: number | null | null }
     | null

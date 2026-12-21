@@ -211,3 +211,59 @@ const freeCost = {
   output: 0,
   cache: { read: 0, write: 0 },
 }
+
+test("activates a selected provider account and returns to its model picker", async () => {
+  const first = {
+    type: "credential",
+    id: "cred_first",
+    label: "Work account",
+    identity: "first@example.test",
+    method: "oauth",
+  }
+  const second = { ...first, id: "cred_second", label: "Personal account", identity: "second@example.test" }
+  let active = first.id
+  const activations: string[] = []
+  await using setup = await renderLocal({
+    config: { experimental: { "new-designs": true } },
+    models: [{ ...model("gpt"), providerID: "openai", name: "GPT Model" }],
+    fetch: (url, request) => {
+      if (url.pathname === "/api/integration")
+        return json({
+          location: { directory },
+          data: [
+            {
+              id: "openai",
+              name: "OpenAI",
+              methods: [{ type: "key" }],
+              connections: active === first.id ? [first, second] : [second, first],
+            },
+          ],
+        })
+      if (url.pathname === "/api/provider")
+        return json({
+          location: { directory },
+          data: [{ id: "openai", integrationID: "openai", name: "OpenAI", activation: "enabled", package: "openai" }],
+        })
+      if (url.pathname === "/api/credential/cred_second/activate" && request.method === "POST") {
+        activations.push(second.id)
+        active = second.id
+        return new Response(null, { status: 204 })
+      }
+    },
+  })
+  setup.dialog.replace(() => <DialogModel />)
+  await setup.waitForFrame((frame) => frame.includes("Work account") && frame.includes("Accounts"))
+  setup.mockInput.pressKey("a", { meta: true })
+  await setup.waitForFrame(
+    (frame) => frame.includes("Select provider account") && frame.includes("Personal account"),
+  )
+  await setup.mockInput.typeText("Personal account")
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame(
+    (frame) =>
+      frame.includes("GPT Model") &&
+      frame.includes("Personal account") &&
+      !frame.includes("Select provider account"),
+  )
+  expect(activations).toEqual([second.id])
+})

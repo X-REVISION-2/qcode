@@ -365,6 +365,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageAccountsInput,
+  ExperimentalUsageAccountsOutput,
   ExperimentalUsageMistralInput,
   ExperimentalUsageMistralOutput,
   ExperimentalFlagGetInput,
@@ -2156,6 +2158,18 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        accounts: (input?: ExperimentalUsageAccountsInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalUsageAccountsOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/usage/accounts`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
         mistral: (input?: ExperimentalUsageMistralInput, requestOptions?: RequestOptions) =>
           request<ExperimentalUsageMistralOutput>(
             {
@@ -2189,7 +2203,11 @@ export function make(options: ClientOptions) {
             {
               method: "PATCH",
               path: `/api/experimental/config`,
-              body: { shell: input?.["shell"], experimental: input?.["experimental"] },
+              body: {
+                agent_behavior: input?.["agent_behavior"],
+                shell: input?.["shell"],
+                experimental: input?.["experimental"],
+              },
               successStatus: 204,
               declaredStatuses: [400, 401, 404],
               empty: true,
@@ -2211,6 +2229,10 @@ export function make(options: ClientOptions) {
                 title: input["title"],
                 text: input["text"],
                 query: input["query"],
+                files: input["files"],
+                skills: input["skills"],
+                redactPaths: input["redactPaths"],
+                includeTools: input["includeTools"],
                 policy: input["policy"],
                 model: input["model"],
                 agent: input["agent"],

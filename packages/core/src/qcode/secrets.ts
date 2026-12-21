@@ -2,24 +2,14 @@ import { lstat, readFile } from "node:fs/promises"
 import path from "node:path"
 import { QcodeWorkspace } from "./workspace.js"
 
-const patterns: [string, RegExp][] = [
-  ["Private key", /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/],
-  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/],
-  ["AWS access key", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/],
-  ["API token", /\b(?:sk-(?:proj-|live-)?[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{15,})\b/],
-  [
-    "Potential credential assignment",
-    /\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*["']?[A-Za-z0-9_./+~!@$%^-]{12,}["']?/i,
-  ],
-]
+import { secretKinds } from "@opencode/schema/qcode-secrets"
 
 export async function scanSecrets(directory: string) {
   const items: { id: string; title: string; description: string }[] = []
   const seen = new Set<string>()
   const notices: string[] = []
   const addLine = (file: string, line: number, text: string, source: string) => {
-    for (const [kind, pattern] of patterns) {
-      if (!pattern.test(text)) continue
+    for (const kind of secretKinds(text)) {
       const key = `${file}:${line}:${kind}`
       if (seen.has(key)) continue
       seen.add(key)

@@ -2077,6 +2077,28 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.messages).toHaveLength(3)
   })
 
+  scenario("switches working style in an existing session without accumulating instructions", function* (s) {
+    const config = yield* Config.Test
+    const entries = yield* config.entries()
+    const system = () => s.requests.at(-1)?.system.map((part) => part.text) ?? []
+    yield* s.runPrompt("First")
+    const original = system()
+    for (const [style, phrase] of [
+      ["claude", "explain consequential tradeoffs"],
+      ["codex", "editing, testing, and fixing failures"],
+      ["gemini", "map dependencies"],
+      ["qcode", undefined],
+    ] as const) {
+      yield* config.setEntries([...entries, new Document({ type: "document", info: new Info({ agent_behavior: style }) })])
+      yield* s.runPrompt("Continue")
+      const parts = system()
+      expect(parts.filter((text) => original.includes(text))).toEqual(original)
+      const extra = parts.filter((text) => !original.includes(text))
+      expect(extra).toHaveLength(phrase ? 1 : 0)
+      if (phrase) expect(extra[0]).toContain(phrase)
+    }
+  })
+
   scenario("keeps the system prompt stable across a committed revert", function* (s) {
     yield* s.runPrompt("First")
     s.systemBaseline = "Changed context"

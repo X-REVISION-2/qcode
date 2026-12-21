@@ -72,7 +72,7 @@ import { DialogModelHelp } from "./component/dialog-model-help"
 import { createMLXDownloads, DialogMLXLibrary } from "./component/dialog-mlx-library"
 import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
-import { DialogProviderUsage } from "./component/usage"
+import { DialogProviderUsage, UsageIndicator, USAGE_INDICATOR_WIDTH } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
 import { DialogConfig } from "./component/dialog-config"
 import { DialogDebug } from "./component/dialog-debug"
@@ -599,7 +599,9 @@ function App(props: { earlyHome?: boolean }) {
     setFocusMode((value) => !value)
     dialog.clear()
     promptRef.current?.focus()
-    void client.api.experimental.qcode.workspace({ action: "record-command", id: "focus", location: location.ref }).catch(() => undefined)
+    void client.api.experimental.qcode
+      .workspace({ action: "record-command", id: "focus", location: location.ref })
+      .catch(() => undefined)
   }
   // Toast once when an MCP server enters a failed or needs-auth state so the user knows to act,
   // without having to open the status panel. Tracking the last alerted status avoids re-toasting
@@ -988,11 +990,14 @@ function App(props: { earlyHome?: boolean }) {
         title: "Open project knowledge",
         category: "Project",
         slash: { name: "knowledge" },
-        run: () => dialog.replace(() => <DialogKnowledge
-          prompt={() => promptRef.current ?? undefined}
-          sessionID={route.data.type === "session" ? route.data.sessionID : undefined}
-          openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
-        />),
+        run: () =>
+          dialog.replace(() => (
+            <DialogKnowledge
+              prompt={() => promptRef.current ?? undefined}
+              sessionID={route.data.type === "session" ? route.data.sessionID : undefined}
+              openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
+            />
+          )),
       },
       {
         name: "project.knowledge.save",
@@ -1005,11 +1010,13 @@ function App(props: { earlyHome?: boolean }) {
             return
           }
           const selection = { text, sessionID: route.data.sessionID }
-          dialog.replace(() => <DialogKnowledge
-            prompt={() => promptRef.current ?? undefined}
-            selection={selection}
-            openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
-          />)
+          dialog.replace(() => (
+            <DialogKnowledge
+              prompt={() => promptRef.current ?? undefined}
+              selection={selection}
+              openSession={(sessionID) => route.navigate({ type: "session", sessionID })}
+            />
+          ))
         },
       },
       {
@@ -1604,8 +1611,15 @@ function App(props: { earlyHome?: boolean }) {
         <box flexGrow={1} minWidth={0} flexDirection="column">
           <Show when={plugins.ready() || (props.earlyHome && route.data.type === "home")}>
             <box flexGrow={1} minHeight={0} flexDirection="column">
-              <Show when={tabsVisible() && !tabsVertical()}>
-                <SessionTabs />
+              <Show when={!focusMode()}>
+                <box flexDirection="row" height={1} flexShrink={0}>
+                  <box flexGrow={1} minWidth={0}>
+                    <Show when={tabsVisible() && !tabsVertical()}>
+                      <SessionTabs width={Math.max(1, dimensions().width - USAGE_INDICATOR_WIDTH)} />
+                    </Show>
+                  </box>
+                  <UsageIndicator />
+                </box>
               </Show>
               <Switch>
                 <Match when={route.data.type === "home"}>

@@ -1,6 +1,8 @@
-import { createMemo, createSignal, For } from "solid-js"
+import { agentBehaviors, createAgentBehavior } from "@opencode/client/solid"
+import { createMemo, createSignal, For, onCleanup } from "solid-js"
 import { TextAttributes } from "@opentui/core"
 import { useConfig, useNewDesigns } from "../config"
+import { useClient } from "../context/client"
 import { useTheme, useThemes } from "../context/theme"
 import { useDialog, type DialogContext } from "../ui/dialog"
 import { DialogSelect, DialogSelectChoice, type DialogSelectRef } from "../ui/dialog-select"
@@ -56,6 +58,21 @@ export const settings: Setting[] = [
     values: [false, true],
     labels: ["off", "on"],
     keywords: ["motion", "effects"],
+  },
+  {
+    title: "Agent behavior",
+    category: "Session",
+    path: ["agent_behavior"],
+    description: "Working style across projects on this server. Your model and permissions stay the same.",
+    default: "qcode",
+    values: agentBehaviors,
+    labels: [
+      "qcode (default)",
+      "Claude · Explain tradeoffs",
+      "Codex · Implement and verify",
+      "Gemini · Map dependencies",
+    ],
+    keywords: ["claude", "codex", "gemini", "qcode", "assistant", "style", "personality"],
   },
   {
     title: "Sidebar",
@@ -398,6 +415,9 @@ export function settingID(setting: Setting) {
 
 export function DialogConfig(props: { current?: string }) {
   const config = useConfig()
+  const client = useClient()
+  const behavior = createAgentBehavior(() => client.api)
+  onCleanup(client.event.on("config.updated", behavior.refresh))
   const newDesigns = useNewDesigns()
   const dialog = useDialog()
   const toast = useToast()
@@ -422,6 +442,7 @@ export function DialogConfig(props: { current?: string }) {
   const toggleTab = () => selectTab(tab() === "All" ? "Fun" : "All")
 
   const value = (setting: Setting) => {
+    if (settingID(setting) === "agent_behavior") return behavior.current() ?? (behavior.error() ? "Retry" : "Loading…")
     const current = setting.path.reduce<unknown>((result, key) => {
       if (!result || typeof result !== "object") return undefined
       return (result as Record<string, unknown>)[key]
@@ -465,6 +486,22 @@ export function DialogConfig(props: { current?: string }) {
   async function change(direction: number, index = list?.selected?.value) {
     if (index === undefined || saving()) return
     const setting = settings[index]
+    if (settingID(setting) === "agent_behavior") {
+      if (behavior.error()) return behavior.refresh()
+      const style = behavior.current()
+      if (!style) return
+      const next =
+        agentBehaviors[(agentBehaviors.indexOf(style) + direction + agentBehaviors.length) % agentBehaviors.length]
+      setSaving(true)
+      await behavior
+        .save(next)
+        .then((saved) => {
+          if (!saved) toast.error("Could not confirm the working style. Check that the server supports agent behavior.")
+        })
+        .catch(toast.error)
+        .finally(() => setSaving(false))
+      return
+    }
     const current = value(setting)
     const choices = values(setting)
     const next = choices

@@ -1,4 +1,4 @@
-import type { UsageLimitsBudget, UsageLimitsInfo } from "@opencode/client"
+import type { UsageLimitsAccount, UsageLimitsBudget, UsageLimitsInfo } from "@opencode/client"
 
 /** A model as the usage limits read it: its OpenCode IDs, its price and context window, and its provider. */
 export type LimitedModel = {
@@ -31,6 +31,42 @@ export type ModelUsage = {
  * depend on the model: a few dollars is plenty for a cheap model and almost nothing for an expensive one.
  */
 export type UsageLevel = "plenty" | "low" | "out" | "reached"
+
+/** One selectable entry per saved connection, including accounts not currently used for inference. */
+export function quotaProviders(accounts: readonly UsageLimitsAccount[]) {
+  return accounts.map((account, index) => {
+    const siblings = accounts.filter((item) => item.integrationID === account.integrationID)
+    const name = account.label
+    const sameName = siblings.filter((item) => item.label === name)
+    const identity = sameName.length > 1 && account.identity && account.identity !== name ? ` · ${account.identity}` : ""
+    const duplicates = sameName.filter((item) => item.identity === account.identity)
+    const status =
+      siblings.length > 1 && account.active ? " · Active" : duplicates.length > 1 ? ` · Saved ${duplicates.indexOf(account) + 1}` : ""
+    const detail = siblings.length > 1 || name !== account.provider ? `${name}${identity}${status}` : undefined
+    return {
+      account,
+      id: account.connectionID ?? (siblings.length > 1 ? `${account.integrationID}:${index}` : account.integrationID),
+      title: detail ? `${account.provider} · ${detail}` : account.provider,
+      metrics:
+        account.status === "available"
+          ? account.meters.map((meter) => ({
+              meter,
+              remaining:
+                meter.usedPercent === undefined ? undefined : Math.max(0, Math.min(100, 100 - meter.usedPercent)),
+            }))
+          : [],
+    }
+  })
+}
+
+export function selectQuotaMetric(provider: ReturnType<typeof quotaProviders>[number] | undefined, label?: string) {
+  const metrics = provider?.metrics.filter((metric) => metric.remaining !== undefined) ?? []
+  return (
+    metrics.find((metric) => metric.meter.label === label) ??
+    metrics.find((metric) => metric.meter.window === "7d") ??
+    metrics[0]
+  )
+}
 
 /** OpenCode Console serves the model, so the workspace's limits can apply; OpenCode Go bills its own allowance. */
 export function servedByConsole(provider: LimitedProvider | undefined) {

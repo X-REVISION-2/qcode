@@ -21,6 +21,13 @@ export const UsageHandler = HttpApiBuilder.group(Api, "server.usage", (handlers)
         }),
       )
       .handle(
+        "usage.accounts",
+        Effect.fn("server.usage.accounts")(function* () {
+          const limits = yield* UsageLimits.Service
+          return yield* response(limits.accounts())
+        }),
+      )
+      .handle(
         "usage.mistral",
         Effect.fn("server.usage.mistral")(function* () {
           const limits = yield* UsageLimits.Service

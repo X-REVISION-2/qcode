@@ -55,6 +55,7 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
       },
     ],
   }
+  let showGo = true
   await using setup = await createAppFixture({
     width: 110,
     height: 36,
@@ -137,10 +138,70 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
           },
         })
       }
-      if (url.pathname === "/api/experimental/usage/mistral") {
-        const budget = { usedPercent: 0, remaining: 0, total: 0, currency: "USD", resetsAt: Date.parse(resetsAt) }
-        return json({ location, data: { api: budget, vibe: { ...budget, remaining: 10, total: 10 } } })
-      }
+      if (url.pathname === "/api/experimental/usage/accounts")
+        return json({
+          location,
+          data: [
+            ...(showGo
+              ? [
+                  {
+                    integrationID: "opencode",
+                    provider: "OpenCode Go",
+                    label: "Primary",
+                    method: "key",
+                    active: true,
+                    status: "available",
+                    meters: [
+                      { label: "5-hour limit", window: "5h", usedPercent: 28 },
+                      { label: "Weekly limit", window: "7d", usedPercent: 65 },
+                      { label: "Monthly limit", window: "monthly", usedPercent: 45 },
+                    ],
+                  },
+                  {
+                    integrationID: "openai",
+                    connectionID: "credential:codex-primary",
+                    provider: "OpenAI (Codex plan)",
+                    label: "Primary",
+                    identity: "first@example.test",
+                    method: "oauth",
+                    active: true,
+                    status: "available",
+                    meters: [{ label: "Weekly limit", window: "7d", usedPercent: 20 }],
+                  },
+                  {
+                    integrationID: "openai",
+                    connectionID: "credential:codex-backup",
+                    provider: "OpenAI (Codex plan)",
+                    label: "Backup",
+                    identity: "second@example.test",
+                    method: "oauth",
+                    active: false,
+                    status: "available",
+                    meters: [{ label: "Weekly limit", window: "7d", usedPercent: 90 }],
+                  },
+                ]
+              : []),
+            {
+              integrationID: "mistral",
+              provider: "Mistral",
+              label: "Mistral",
+              method: "key",
+              active: true,
+              status: "available",
+              meters: [
+                { label: "API budget", used: 0, limit: 0, currency: "USD", resetsAt: Date.parse(resetsAt) },
+                {
+                  label: "Vibe budget",
+                  usedPercent: 25,
+                  used: 2.5,
+                  limit: 10,
+                  currency: "USD",
+                  resetsAt: Date.parse(resetsAt),
+                },
+              ],
+            },
+          ],
+        })
       if (url.pathname === "/api/experimental/usage/limits") return json({ location, data: limits })
       return undefined
     },
@@ -157,14 +218,57 @@ test("shows what the workspace's limits leave and why a refused turn stopped", a
       frame.includes("Running low on GPT 5.6 Sol"),
   )
 
+  await setup.waitForFrame((frame) => frame.split("\n")[0]!.includes("◔ 35%"))
+  await setup.mockMouse.click(105, 0)
+  const menu = await setup.waitForFrame(
+    (frame) =>
+      frame.includes("Usage provider & metric") &&
+      frame.includes("OpenCode Go") &&
+      frame.includes("Mistral") &&
+      frame.includes("5-hour limit") &&
+      frame.includes("Weekly limit") &&
+      frame.includes("Monthly limit"),
+  )
+  const monthRow = menu.split("\n").findIndex((line) => line.includes("Monthly limit") && line.includes("55% left"))
+  await setup.mockMouse.click(menu.split("\n")[monthRow]!.indexOf("Monthly limit") + 1, monthRow)
+  await setup.waitForFrame(
+    (frame) => frame.split("\n")[0]!.includes("◑ 55%") && !frame.includes("Usage provider & metric"),
+  )
+  await setup.mockMouse.click(105, 0)
+  const accountsMenu = await setup.waitForFrame(
+    (frame) =>
+      frame.includes("Usage provider & metric") &&
+      frame.includes("OpenAI (Codex plan) · Primary") &&
+      frame.includes("OpenAI (Codex plan) · Backup") &&
+      frame.includes("10% left"),
+  )
+  const backupRow = accountsMenu
+    .split("\n")
+    .findIndex((line) => line.includes("Weekly limit") && line.includes("10% left"))
+  await setup.mockMouse.click(accountsMenu.split("\n")[backupRow]!.indexOf("Weekly limit") + 1, backupRow)
+  await setup.waitForFrame(
+    (frame) => frame.split("\n")[0]!.includes("○ 10%") && !frame.includes("Usage provider & metric"),
+  )
+  await setup.mockMouse.click(105, 0)
+  const reopened = await setup.waitForFrame(
+    (frame) => frame.includes("Usage provider & metric") && frame.includes("Vibe budget"),
+  )
+  const vibeRow = reopened.split("\n").findIndex((line) => line.includes("Vibe budget") && line.includes("75% left"))
+  await setup.mockMouse.click(reopened.split("\n")[vibeRow]!.indexOf("Vibe budget") + 1, vibeRow)
+  await setup.waitForFrame(
+    (frame) => frame.split("\n")[0]!.includes("◕ 75%") && !frame.includes("Usage provider & metric"),
+  )
+  showGo = false
+
   await setup.mockInput.typeText("/usage")
   setup.mockInput.pressEnter()
   await setup.waitForFrame(
     (frame) =>
-      frame.includes("Provider usage") &&
+      frame.includes("Accounts & API keys") &&
       frame.includes("OpenCode · 240 tokens · $0.03") &&
-      frame.includes("Mistral API · $0.00 of $0.00 left") &&
-      frame.includes("Mistral Vibe · $10.00 of $10.00 left"),
+      frame.includes("API budget") &&
+      frame.includes("Vibe budget") &&
+      frame.includes("75% left"),
   )
   setup.mockInput.pressEnter()
   // Shared money would look counted twice on every row, so only the selected model shows its amount.

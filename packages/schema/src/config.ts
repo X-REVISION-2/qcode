@@ -23,6 +23,9 @@ import { ConfigWatcher } from "./config/watcher.js"
 import { ConfigWarming } from "./config/warming.js"
 import { ConfigWorktree } from "./config/worktree.js"
 
+export const AgentBehavior = Schema.Literals(["qcode", "claude", "codex", "gemini"])
+export type AgentBehavior = typeof AgentBehavior.Type
+
 export class Info extends Schema.Class<Info>("Config.Info")({
   $schema: optional(Schema.String).annotate({
     description: "JSON schema reference for configuration validation",
@@ -32,6 +35,9 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   model: ConfigModel.Selection.pipe(optional).annotate({
     description: "Default model to use when no session or agent model is selected",
+  }),
+  agent_behavior: AgentBehavior.pipe(optional).annotate({
+    description: "Global working style for interactive sessions. Defaults to qcode and keeps the selected model.",
   }),
   default_agent: Schema.String.pipe(optional).annotate({
     description: "Default primary agent to use when no session agent is selected",
@@ -121,6 +127,7 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
+  agent_behavior: AgentBehavior.pipe(optional),
   shell: Schema.NullOr(Schema.String).pipe(optional),
   experimental: Schema.Struct({
     model_fallbacks: ConfigExperimental.ModelFallbacks.pipe(optional),
