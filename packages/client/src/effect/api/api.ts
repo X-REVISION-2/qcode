@@ -3088,6 +3088,17 @@ export type ExperimentalUsageLimitsOperation<E = never> = (
   input?: ExperimentalUsageLimitsInput,
 ) => Effect.Effect<ExperimentalUsageLimitsOutput, E>
 
+export type ExperimentalUsageAccountsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalUsageAccountsOutput = {
+  readonly location: Location.PublicRef
+  readonly data: ReadonlyArray<UsageLimits.Account>
+}
+export type ExperimentalUsageAccountsOperation<E = never> = (
+  input?: ExperimentalUsageAccountsInput,
+) => Effect.Effect<ExperimentalUsageAccountsOutput, E>
+
 export type ExperimentalUsageMistralInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3101,6 +3112,7 @@ export type ExperimentalUsageMistralOperation<E = never> = (
 
 export interface ExperimentalUsageApi<E = never> {
   readonly limits: ExperimentalUsageLimitsOperation<E>
+  readonly accounts: ExperimentalUsageAccountsOperation<E>
   readonly mistral: ExperimentalUsageMistralOperation<E>
 }
 
@@ -3137,6 +3149,7 @@ export interface ConfigApi<E = never> {
 }
 
 export type ExperimentalConfigUpdateInput = {
+  readonly agent_behavior?: "qcode" | "claude" | "codex" | "gemini" | undefined
   readonly shell?: string | null | undefined
   readonly experimental?:
     | { readonly model_fallbacks?: ReadonlyArray<string> | undefined; readonly go_failover?: string | null | undefined }
@@ -3305,11 +3318,31 @@ export type ExperimentalQcodeWorkspaceInput = {
     | "label-sessions"
     | "history"
     | "record-command"
+    | "draft-check"
+    | "context"
+    | "worktrees"
+    | "activity"
+    | "scrub-export"
+    | "pins"
+    | "toggle-pin"
+    | "permission-history"
+    | "compare"
+    | "compare-candidates"
+    | "dev-tasks"
+    | "save-dev-task"
+    | "delete-dev-task"
+    | "start-dev-task"
+    | "stop-dev-task"
+    | "dev-task-output"
   readonly sessionID?: Session.ID | undefined
   readonly id?: string | undefined
   readonly title?: string | undefined
   readonly text?: string | undefined
   readonly query?: string | undefined
+  readonly files?: ReadonlyArray<string> | undefined
+  readonly skills?: ReadonlyArray<string> | undefined
+  readonly redactPaths?: boolean | undefined
+  readonly includeTools?: boolean | undefined
   readonly policy?:
     | { readonly localOnly?: boolean | undefined; readonly spendLimit?: number | null | undefined }
     | undefined

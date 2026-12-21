@@ -160,6 +160,8 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
       })
     if (url.pathname === "/api/reference")
       return json({ location: { directory, project: { id: "proj_test", directory, canonical: directory } }, data: [] })
+    if (url.pathname === "/api/experimental/usage/accounts")
+      return json({ location: { directory, project: { id: "proj_test", directory, canonical: directory } }, data: [] })
     if (url.pathname === "/api/experimental/usage/limits")
       return json({
         location: { directory, project: { id: "proj_test", directory, canonical: directory } },
@@ -176,6 +178,23 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
     if (url.pathname === "/provider") return json({ all: [], default: {}, connected: [] })
     if (url.pathname === "/session") return json([])
     if (url.pathname === "/vcs") return json({ branch: "main" })
+    if (url.pathname === "/api/experimental/session/stats")
+      return json({
+        data: {
+          range: { from: 0, to: Date.now() },
+          sessions: 0,
+          subagents: 0,
+          prompts: 0,
+          steps: 0,
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          cost: 0,
+          tools: { mode: "none" },
+          activeDays: 0,
+          streak: 0,
+          activity: [],
+          models: [],
+        },
+      })
     if (url.pathname === "/api/experimental/job") return json({ data: [] })
     if (url.pathname === "/api/experimental/migration/v1") return json({ status: "completed" })
     // The prompt footer reads the routed session's goal from the goal plugin's RPC; no fixture sets one.

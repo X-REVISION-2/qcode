@@ -45,6 +45,8 @@ import { Locale } from "../../util/locale"
 import { errorMessage } from "../../util/error"
 import { createColors, createFrames } from "../../ui/spinner"
 import { useDialog } from "../../ui/dialog"
+import { DialogSelect } from "../../ui/dialog-select"
+import { secretKinds } from "@opencode/schema/qcode-secrets"
 import { DialogIntegration } from "../dialog-integration"
 import { useConnected } from "../use-connected"
 import { useToast } from "../../ui/toast"
@@ -1234,6 +1236,69 @@ export function Prompt(props: PromptProps) {
         variant: "warning",
       })
       return false
+    }
+
+    // Check the current draft before admission. Inline bytes stay in the client; path references
+    // are inspected by the Qcode server that will read those files.
+    if (store.mode !== "shell" && trimmed) {
+      const savedText = store.prompt.text
+      const savedFiles = JSON.stringify(store.prompt.files ?? [])
+      const findings = secretKinds(inputText).map((kind) => `Draft: ${kind}`)
+      if (pendingEditorSelection)
+        findings.push(
+          ...secretKinds(formatEditorContext(pendingEditorSelection)).map((kind) => `Editor context: ${kind}`),
+        )
+      const refs: string[] = []
+      for (const [index, file] of (store.prompt.files ?? []).entries()) {
+        if (file.uri.startsWith("file:")) {
+          refs.push(file.uri)
+          continue
+        }
+        const match = /^data:(?:text\/[^;,]+|application\/(?:json|xml)|image\/svg\+xml);base64,(.*)$/is.exec(file.uri)
+        if (match && match[1]!.length <= 2_700_000)
+          findings.push(
+            ...secretKinds(Buffer.from(match[1]!, "base64").toString("utf8")).map(
+              (kind) => `Attachment ${index + 1}: ${kind}`,
+            ),
+          )
+      }
+      if (refs.length) {
+        try {
+          const review = await client.api.experimental.qcode.workspace({
+            action: "draft-check",
+            location: currentLocation.ref,
+            files: refs,
+          })
+          findings.push(...(review.items ?? []).map((item) => item.title))
+        } catch {
+          /* A non-Qcode server may not support file scanning. Local checks still apply. */
+        }
+      }
+      if (findings.length) {
+        const approved = await new Promise<boolean>((resolve) => {
+          dialog.replace(
+            () => (
+              <DialogSelect
+                title="Potential credentials detected"
+                description={findings.join(" · ") + ". Values hidden."}
+                options={[
+                  { value: "edit", title: "Return to draft" },
+                  { value: "send", title: "Send anyway" },
+                ]}
+                onCancel={() => dialog.clear()}
+                onSelect={({ value }) => {
+                  resolve(value === "send")
+                  dialog.clear()
+                }}
+              />
+            ),
+            () => resolve(false),
+          )
+        })
+        if (!approved) return false
+      }
+      if (disposed || savedText !== store.prompt.text || savedFiles !== JSON.stringify(store.prompt.files ?? []))
+        return false
     }
 
     // Snapshot the composer and clear it synchronously, before the first await.

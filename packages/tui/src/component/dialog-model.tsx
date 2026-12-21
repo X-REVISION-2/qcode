@@ -1,13 +1,15 @@
-import type { ModelInfo } from "@opencode/client"
+import type { ConnectionCredentialInfo, ModelInfo } from "@opencode/client"
 import { createMemo, createSignal, Show } from "solid-js"
 import { useLocal } from "../context/local"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
-import { DialogIntegration } from "./dialog-integration"
+import { DialogIntegration, credentialConnections } from "./dialog-integration"
 import { DialogVariant } from "./dialog-variant"
 import * as fuzzysort from "fuzzysort"
 import { useConnected } from "./use-connected"
 import { useData } from "../context/data"
+import { useClient } from "../context/client"
+import { useToast } from "../ui/toast"
 import { modelPreferenceKey } from "../model-preference"
 import { useLocation } from "../context/location"
 import { useNewDesigns } from "../config"
@@ -20,6 +22,16 @@ import {
   prioritizeFavorites,
   sortModelOptions,
 } from "./model-options"
+
+function accountTitle(connection: ConnectionCredentialInfo, accounts: readonly ConnectionCredentialInfo[]) {
+  if (
+    connection.identity &&
+    connection.identity !== connection.label &&
+    accounts.filter((account) => account.label === connection.label).length > 1
+  )
+    return `${connection.label} · ${connection.identity}`
+  return connection.label
+}
 
 export function DialogModel(props: { integrationID?: string }) {
   const local = useLocal()
@@ -93,6 +105,26 @@ function DialogConnectedModels(props: {
   )
   const models = createMemo(() => data.location.model.list(location.ref) ?? [])
 
+  const accountGroups = createMemo(() =>
+    (data.location.integration.list(location.ref) ?? []).filter(
+      (integration) =>
+        credentialConnections(integration).length > 0 &&
+        (!props.integrationID || integration.id === props.integrationID),
+    ),
+  )
+  const accountGroup = (providerID: string) =>
+    accountGroups().find((integration) => integration.id === (providers().get(providerID)?.integrationID ?? providerID))
+  const providerHeading = (providerID: string) => {
+    const name = providers().get(providerID)?.name ?? providerID
+    const integration = accountGroup(providerID)
+    if (!integration) return name
+    const active = integration.connections[0]
+    if (active?.type !== "credential") return name
+    const accounts = credentialConnections(integration)
+    const label = accountTitle(active, accounts)
+    return label === name ? name : `${name} · ${label}`
+  }
+
   const showExtra = createMemo(() => connected() && !props.integrationID)
 
   // Built apart from the query so that typing reuses the same options and the list keeps its rows instead of
@@ -120,7 +152,7 @@ function DialogConnectedModels(props: {
             title: model.name,
             releaseDate: model.time.released,
             description: newDesigns() ? undefined : favorite ? "(Favorite)" : undefined,
-            category: connected() ? (freeGroup(model) ? "Free" : (provider?.name ?? model.providerID)) : undefined,
+            category: connected() ? (freeGroup(model) ? "Free" : providerHeading(model.providerID)) : undefined,
             footer: trailing(model, favorite),
             // Search results name the provider inline. The trailing slot keeps the favorite marker instead of
             // falling back to the provider name.
@@ -245,6 +277,14 @@ function DialogConnectedModels(props: {
           onTrigger: props.onConnect,
         },
         {
+          command: "model.dialog.accounts",
+          title: "Accounts",
+          bind: "alt+a",
+          selection: "none",
+          hidden: !accountGroups().some((integration) => credentialConnections(integration).length > 1),
+          onTrigger: () => dialog.replace(() => <DialogModelAccounts integrationID={props.integrationID} />),
+        },
+        {
           command: "model.dialog.favorite",
           title: newDesigns() ? (option) => (isFavorite(option?.value) ? "unfavorite" : "favorite") : "Favorite",
           onTrigger: (option) => {
@@ -257,6 +297,73 @@ function DialogConnectedModels(props: {
       skipFilter={true}
       title={title()}
       current={local.model.standard()}
+    />
+  )
+}
+
+/** Choose an integration connection before selecting a model. Activation uses QCode's existing
+ * provider-wide connection and refreshes its catalog before returning to the model picker. */
+function DialogModelAccounts(props: { integrationID?: string }) {
+  const data = useData()
+  const client = useClient()
+  const dialog = useDialog()
+  const toast = useToast()
+  const location = useLocation()
+  const ref = location.ref ?? data.location.default()
+  const [switching, setSwitching] = createSignal(false)
+  const groups = createMemo(() =>
+    (data.location.integration.list(ref) ?? []).filter(
+      (integration) =>
+        credentialConnections(integration).length > 1 &&
+        (!props.integrationID || integration.id === props.integrationID),
+    ),
+  )
+  const options = createMemo(() =>
+    groups().flatMap((integration) =>
+      credentialConnections(integration).map((connection, index, accounts) => {
+        const title = accountTitle(connection, accounts)
+        const duplicate = accounts.filter((item) => accountTitle(item, accounts) === title).length > 1
+        const active =
+          integration.connections[0]?.type === "credential" && integration.connections[0].id === connection.id
+        return {
+          title: duplicate && !active ? `${title} · Saved ${index + 1}` : title,
+          category: integration.name,
+          value: { integrationID: integration.id, credentialID: connection.id, active },
+          footer: connection.status ? "Sign in required" : active ? "Active" : undefined,
+          disabled: switching() || Boolean(connection.status),
+        }
+      }),
+    ),
+  )
+
+  return (
+    <DialogSelect
+      title="Select provider account"
+      options={options()}
+      onSelect={({ value }) => {
+        if (switching()) return
+        if (value.active) return dialog.replace(() => <DialogModel integrationID={value.integrationID} />)
+        setSwitching(true)
+        void (async () => {
+          try {
+            await client.api.credential.activate({ credentialID: value.credentialID })
+            data.location.integration.invalidate(ref)
+            data.location.provider.invalidate(ref)
+            data.location.model.invalidate(ref)
+            await Promise.all([
+              data.location.integration.sync(ref),
+              data.location.provider.sync(ref),
+              data.location.model.sync(ref),
+            ])
+            dialog.replace(() => <DialogModel integrationID={value.integrationID} />)
+          } catch (error) {
+            toast.error(error)
+          } finally {
+            setSwitching(false)
+          }
+        })()
+      }}
+      onCancel={() => dialog.replace(() => <DialogModel integrationID={props.integrationID} />)}
     />
   )
 }

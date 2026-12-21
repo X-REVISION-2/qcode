@@ -1,5 +1,6 @@
 export * as SessionSystemPrompt from "./system-prompt.js"
 
+import type { AgentBehavior } from "@opencode/schema/config"
 import PROMPT from "./runner/prompt/system.txt"
 
 export function make(tools: string[]) {
@@ -26,3 +27,13 @@ export function render(prompt: string, tools: string[]) {
   }
   return prompt.replace("${OPENCODE_TOOL_GUIDANCE}", instructions.join("\n"))
 }
+
+export const behavior = {
+  qcode: undefined,
+  claude:
+    "Read the relevant code before editing. For a complex task, briefly outline the approach and explain consequential tradeoffs. Make focused changes, verify them, and summarize why they work in plain language.",
+  codex:
+    "For implementation requests, take the task through editing, testing, and fixing failures in one pass when possible. Resolve routine details from the repository. Keep progress updates short and finish with the outcome, checks run, and any blockers.",
+  gemini:
+    "Trace how the affected components fit together before making changes. For a multi-part task, map dependencies and work in stages. Check integration points and summarize the result with relevant file references.",
+} satisfies Record<AgentBehavior, string | undefined>

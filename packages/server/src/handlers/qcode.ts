@@ -19,6 +19,19 @@ import { SessionMessage } from "@opencode/schema/session-message"
 import { QcodePolicy } from "@opencode/core/qcode/policy"
 import { QcodeWorkspace } from "@opencode/core/qcode/workspace"
 import { scanSecrets } from "@opencode/core/qcode/secrets"
+import { inspectDraft, worktreeOverview } from "@opencode/core/qcode/insights"
+import {
+  start as startDevTask,
+  stop as stopDevTask,
+  remove as removeDevTask,
+  output as devTaskOutput,
+  status as devTaskStatus,
+  stopAll as stopDevTasks,
+  validateTask,
+} from "@opencode/core/qcode/dev-tasks"
+import { scrubSecrets, scrubPaths } from "@opencode/schema/qcode-secrets"
+import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
+import { Skill } from "@opencode/core/skill"
 import { Api } from "../api"
 
 type Input = typeof WorkspaceInput.Type
@@ -32,6 +45,7 @@ const Entry = Schema.Struct({
   agent: Schema.optional(Agent.ID),
   sessionID: Schema.optional(Session.ID),
   messageID: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String),
 })
 const decodeEntry = Schema.decodeUnknownOption(Entry)
 const error = (message: string) => new InvalidRequestError({ message })
@@ -53,6 +67,22 @@ const present = (filename: string) =>
 
 type Check = { project: string; controller: AbortController; state: Output; created: number }
 const checks = new Map<string, Check>()
+const PermissionEntry = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  text: Schema.String,
+  time: Schema.Finite,
+})
+const decodePermission = Schema.decodeUnknownOption(PermissionEntry)
+const readPermissions = Effect.fnUntraced(function* (kv: KV.Interface, sessionID: Session.Info["id"]) {
+  const { entries } = yield* kv.scan({ prefix: `qcode:permission:${sessionID}:`, limit: 1000 })
+  return entries
+    .flatMap(({ value }) => {
+      const entry = decodePermission(value)
+      return entry._tag === "Some" ? [entry.value] : []
+    })
+    .sort((a, b) => b.time - a.time)
+})
 const historyCommands = [
   "local-only",
   "doctor",
@@ -70,6 +100,15 @@ const historyCommands = [
   "progress",
   "labels",
   "focus",
+  "draft-check",
+  "context",
+  "worktrees",
+  "activity",
+  "scrub-export",
+  "pins",
+  "permission-history",
+  "compare",
+  "dev-tasks",
 ]
 
 export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers) =>
@@ -80,6 +119,7 @@ export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers)
     const search = yield* SessionSearch.Service
     const execution = yield* SessionExecution.Service
     const scope = yield* Scope.Scope
+    yield* Effect.addFinalizer(() => Effect.sync(stopDevTasks))
 
     const handle = Effect.fn("Qcode.workspace")(function* (input: Input) {
       const location = yield* Location.Service
@@ -107,6 +147,263 @@ export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers)
         })
 
       switch (input.action) {
+        case "draft-check":
+        case "context": {
+          const dir = yield* localDirectory
+          const draft = yield* attempt(() => inspectDraft(dir, input.text ?? "", input.files ?? []))
+          if (input.action === "draft-check")
+            return {
+              items: draft.findings.map((title, index) => ({ id: String(index), title })),
+              text: [`${draft.findings.length} potential credential findings. Values hidden.`, ...draft.notices].join(
+                "\n",
+              ),
+            }
+          const discovery = yield* InstructionDiscovery.Service.use((service) => service.list())
+          const instructions = Array.isArray(discovery) ? discovery : []
+          const skills = yield* Skill.Service.use((service) => service.list())
+          const selected = skills.filter(
+            (skill) => input.skills?.includes(skill.id) || input.skills?.includes(skill.name),
+          )
+          const chars =
+            draft.chars +
+            instructions.reduce((sum, file) => sum + file.content.length, 0) +
+            selected.reduce((sum, skill) => sum + skill.content.length, 0)
+          const items: Item[] = [
+            ...instructions.map((file, index) => ({
+              id: `instruction:${index}`,
+              title: file.path,
+              description: `Project instruction · ${Math.ceil(file.content.length / 4)} estimated tokens`,
+            })),
+            ...selected.map((skill) => ({
+              id: `skill:${skill.id}`,
+              title: skill.name,
+              description: `Selected skill · ${Math.ceil(skill.content.length / 4)} estimated tokens`,
+            })),
+            ...draft.items.map((item) => ({ ...item, id: `file:${item.id}` })),
+          ]
+          return {
+            items,
+            text: [
+              `Approximately ${Math.ceil(chars / 4)} tokens from draft, inspected attachments and discovered instructions/selected skills. Conversation history, runtime instructions, and tool definitions are excluded from this estimate.`,
+              ...draft.notices,
+            ].join("\n"),
+          }
+        }
+        case "worktrees":
+          return { items: yield* attempt(() => worktreeOverview(directory)) }
+        case "pins": {
+          const { entries } = yield* kv.scan({ prefix: `qcode:pin:${project}:`, limit: 1000 })
+          const pinned = new Set(entries.flatMap(({ value }) => (typeof value === "string" ? [value] : [])))
+          return {
+            items: historyCommands
+              .filter((command) => command !== "pins")
+              .map((command) => ({
+                id: command,
+                title: `/${command}`,
+                description: pinned.has(command) ? "★ Pinned" : "Pin command",
+                text: pinned.has(command) ? "pinned" : "",
+              }))
+              .sort(
+                (a, b) => Number(b.text === "pinned") - Number(a.text === "pinned") || a.title.localeCompare(b.title),
+              ),
+          }
+        }
+        case "toggle-pin": {
+          if (!input.id || !historyCommands.includes(input.id)) return yield* error("Unknown Qcode command.")
+          const key = `qcode:pin:${project}:${input.id}`
+          if (yield* kv.get(key)) yield* kv.remove(key)
+          else yield* kv.set(key, input.id)
+          return {}
+        }
+        case "permission-history": {
+          const session = yield* requireSession
+          const records = yield* readPermissions(kv, session.id)
+          return {
+            items: records.map((record) => ({
+              id: `${record.id}:${record.text}`,
+              title: record.title,
+              description: `${record.text} · ${new Date(record.time).toLocaleString()}`,
+              text: record.id,
+            })),
+            text: "Permission requests and decisions recorded by this Qcode version.",
+          }
+        }
+        case "activity": {
+          const sessions = yield* store.list({ limit: 500, archived: false, parentID: null })
+          const rows: Item[] = []
+          for (const session of sessions) {
+            const active = yield* execution.isActive(session.id)
+            const updated = DateTime.toEpochMillis(session.time.updated)
+            if (!active && (Date.now() - updated > 7 * 86400_000 || !session.outcome)) continue
+            const records = active ? yield* readPermissions(kv, session.id) : []
+            const pending = records.some(
+              (record) =>
+                record.text === "asked" && !records.some((reply) => reply.id === record.id && reply.text !== "asked"),
+            )
+            const status = active
+              ? pending
+                ? "Permission requested"
+                : "Running"
+              : session.outcome === "failed"
+                ? "Failed"
+                : session.outcome === "succeeded"
+                  ? "Completed"
+                  : "Interrupted"
+            rows.push({
+              id: session.id,
+              title: session.title ?? "Untitled session",
+              directory: session.location.directory,
+              sessionID: session.id,
+              description: `${status} · ${session.location.directory} · ${new Date(updated).toLocaleString()}`,
+              text: status,
+            })
+          }
+          const priority = ["Permission requested", "Running", "Failed", "Completed", "Interrupted"]
+          return {
+            items: rows.sort((a, b) => priority.indexOf(a.text ?? "") - priority.indexOf(b.text ?? "")),
+            text: "Active and recently completed root sessions across projects on this server.",
+          }
+        }
+        case "compare-candidates":
+        case "compare": {
+          if (input.action === "compare-candidates") {
+            const sessions = yield* store.list({
+              limit: 100,
+              ...(location.project.id === Project.ID.global
+                ? { directory: location.directory }
+                : { project: location.project.id }),
+            })
+            return {
+              items: sessions
+                .filter((session) => session.id !== input.sessionID)
+                .map((session) => ({
+                  id: session.id,
+                  title: session.title ?? "Untitled session",
+                  directory: session.location.directory,
+                  sessionID: session.id,
+                  description: new Date(DateTime.toEpochMillis(session.time.updated)).toLocaleString(),
+                })),
+            }
+          }
+          const first = yield* requireSession
+          const id = Schema.decodeUnknownOption(Session.ID)(input.id)
+          if (id._tag !== "Some") return yield* error("Choose a valid session to compare.")
+          const second = yield* store.get(id.value)
+          if (!second || !matchesProject(location, second) || first.id === second.id)
+            return yield* error("Choose another session in this project.")
+          const summarize = Effect.fnUntraced(function* (session: Session.Info) {
+            const messages = yield* store
+              .messagesWithRefs({ sessionID: session.id, order: "asc" })
+              .pipe(Effect.mapError((err) => error(err.message)))
+            const assistants = messages.filter((message) => message.type === "assistant")
+            const models = [...new Set(assistants.map((message) => `${message.model.providerID}/${message.model.id}`))]
+            const files = [...new Set(assistants.flatMap((message) => message.snapshot?.files ?? []))]
+            const tools = assistants.flatMap((message) => message.content.filter((part) => part.type === "tool"))
+            const seconds = Math.max(
+              0,
+              (DateTime.toEpochMillis(session.time.updated) - DateTime.toEpochMillis(session.time.created)) / 1000,
+            )
+            return [
+              `## ${session.title ?? "Untitled session"}`,
+              `Models: ${models.join(", ") || "None recorded"}`,
+              `Recorded cost: $${Number(session.cost).toFixed(4)}`,
+              `Session span: ${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`,
+              `Tools: ${tools.length} calls · ${tools.filter((tool) => tool.state.status === "error").length} failed`,
+              `Changed files (${files.length}):`,
+              ...files.map((file) => `- ${file}`),
+            ].join("\n")
+          })
+          return { text: `${yield* summarize(first)}\n\n${yield* summarize(second)}` }
+        }
+        case "scrub-export": {
+          const session = yield* requireSession
+          const messages = yield* store
+            .messagesWithRefs({ sessionID: session.id, order: "asc" })
+            .pipe(Effect.mapError((err) => error(err.message)))
+          const text = [
+            `# ${session.title ?? "QCode session"}`,
+            ...messages.flatMap((message) => {
+              if (message.type === "user") return [`## User\n${message.text}`]
+              if (message.type !== "assistant") return []
+              const parts = message.content.flatMap((part) => {
+                if (part.type === "text") return [part.text]
+                if (
+                  part.type === "tool" &&
+                  input.includeTools &&
+                  (part.state.status === "completed" || part.state.status === "error")
+                )
+                  return [
+                    `### Tool: ${part.name} (${part.state.status})\n${(part.state.content ?? []).flatMap((content) => (content.type === "text" ? [content.text] : [])).join("\n")}`,
+                  ]
+                return []
+              })
+              return parts.length ? [`## Assistant\n${parts.join("\n\n")}`] : []
+            }),
+          ].join("\n\n")
+          const scrubbed = scrubSecrets(text)
+          return { text: input.redactPaths === false ? scrubbed : scrubPaths(scrubbed) }
+        }
+        case "dev-tasks":
+        case "save-dev-task":
+        case "delete-dev-task":
+        case "start-dev-task":
+        case "stop-dev-task":
+        case "dev-task-output": {
+          const dir = yield* localDirectory
+          const prefix = `qcode:dev-task:${project}:${createHash("sha256").update(dir).digest("hex")}:`
+          if (input.action === "dev-tasks") {
+            const { entries } = yield* kv.scan({ prefix, limit: 1000 })
+            return {
+              items: entries.flatMap(({ value }) => {
+                const entry = decodeEntry(value)
+                return entry._tag === "Some"
+                  ? [
+                      {
+                        ...entry.value,
+                        description: `${devTaskStatus(prefix + entry.value.id) ?? "Ready"} · ${entry.value.directory ?? "."} · ${entry.value.text ?? ""}`,
+                      },
+                    ]
+                  : []
+              }),
+            }
+          }
+          const id = input.id ?? randomUUID()
+          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) return yield* error("Invalid task ID.")
+          const key = prefix + id
+          if (input.action === "save-dev-task") {
+            if (devTaskStatus(key) === "running") return yield* error("Stop the task before editing it.")
+            const entry = yield* attempt(() =>
+              validateTask(dir, {
+                id,
+                title: input.title ?? "",
+                text: input.text ?? "",
+                directory: input.query ?? ".",
+              }),
+            )
+            yield* kv.set(key, entry)
+            return { id }
+          }
+          const entry = decodeEntry(yield* kv.get(key))
+          if (entry._tag !== "Some" || !entry.value.text) return yield* error("Task no longer exists.")
+          if (input.action === "delete-dev-task") {
+            if (devTaskStatus(key) === "running") return yield* error("Stop the task before deleting it.")
+            removeDevTask(key)
+            yield* kv.remove(key)
+            return {}
+          }
+          if (input.action === "start-dev-task") {
+            yield* attempt(() =>
+              startDevTask(key, dir, {
+                id,
+                title: entry.value.title,
+                text: entry.value.text!,
+                directory: entry.value.directory ?? ".",
+              }),
+            )
+          }
+          if (input.action === "stop-dev-task") stopDevTask(key)
+          return { id, ...devTaskOutput(key) }
+        }
         case "secrets": {
           const dir = yield* localDirectory
           return yield* attempt(() => scanSecrets(dir))

@@ -52,9 +52,11 @@ const meter = (status: string, percent: number) => ({ status, percent, resetsAt:
 /** Reads usage limits for a location whose active OpenCode Console connection resolves to `credential`. */
 const readWith = <A>(
   credential: Credential.Value | undefined,
-  respond: (url: string) => Response,
+  respond: (url: string, request: HttpClientRequest.HttpClientRequest) => Response,
   requests: HttpClientRequest.HttpClientRequest[] = [],
   select: (limits: UsageLimits.Interface) => Effect.Effect<A, UsageLimits.UnavailableError>,
+  list: Integration.Interface["list"] = () => Effect.succeed([]),
+  resolve: Integration.Interface["connection"]["resolve"] = () => Effect.succeed(credential),
 ) =>
   Effect.flatMap(UsageLimits.Service, select).pipe(
     Effect.provide(
@@ -64,6 +66,7 @@ const readWith = <A>(
             Layer.mock(Integration.Service, {
               revision: () => 0,
               get: unused,
+              list,
               connection: {
                 active: () =>
                   Effect.succeed(
@@ -74,7 +77,7 @@ const readWith = <A>(
                       method: "oauth" as const,
                     },
                   ),
-                resolve: () => Effect.succeed(credential),
+                resolve,
                 key: unused,
                 external: unused,
                 activate: unused,
@@ -90,7 +93,7 @@ const readWith = <A>(
               HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
                 Effect.sync(() => {
                   requests.push(request)
-                  return HttpClientResponse.fromWeb(request, respond(request.url))
+                  return HttpClientResponse.fromWeb(request, respond(request.url, request))
                 }),
               ),
             ),
@@ -237,5 +240,155 @@ it.effect("reports a Console that can't answer as unavailable", () =>
     expect(Exit.isFailure(exit) && Exit.findErrorOption(exit)).toMatchObject({
       value: { _tag: "UsageLimits.UnavailableError" },
     })
+  }),
+)
+
+it.effect("reads each saved Go key separately and keeps a failed account visible", () =>
+  Effect.gen(function* () {
+    const requests: HttpClientRequest.HttpClientRequest[] = []
+    const primary = Credential.ID.make("primary")
+    const backup = Credential.ID.make("backup")
+    const account = yield* readWith(
+      undefined,
+      (_, request) =>
+        request.headers.authorization === "Bearer backup-key"
+          ? new Response(null, { status: 401 })
+          : Response.json({
+              usage: { rolling: meter("ok", 42), weekly: meter("ok", 18), monthly: meter("rate-limited", 100) },
+            }),
+      requests,
+      (limits) => limits.accounts(),
+      () =>
+        Effect.succeed([
+          {
+            id: Integration.ID.make("opencode-go"),
+            name: "OpenCode Go",
+            methods: [{ type: "key" }],
+            connections: [
+              { type: "credential", method: "key", id: primary, label: "Primary" },
+              { type: "credential", method: "key", id: backup, label: "Backup" },
+            ],
+          },
+        ]),
+      (connection) =>
+        Effect.succeed(
+          Credential.Key.make({
+            type: "key",
+            key: connection.type === "credential" && connection.id === primary ? "primary-key" : "backup-key",
+          }),
+        ),
+    )
+    expect(requests.map((item) => item.headers.authorization).sort()).toEqual([
+      "Bearer backup-key",
+      "Bearer primary-key",
+    ])
+    expect(account).toMatchObject([
+      {
+        label: "Primary",
+        active: true,
+        status: "available",
+        meters: [
+          { label: "5-hour limit", window: "5h", usedPercent: 42 },
+          { label: "Weekly limit", window: "7d", usedPercent: 18 },
+          { label: "Monthly limit", window: "monthly", usedPercent: 100 },
+        ],
+      },
+      { label: "Backup", active: false, status: "unavailable", meters: [] },
+    ])
+    expect(JSON.stringify(account)).not.toContain("primary-key")
+    expect(JSON.stringify(account)).not.toContain("backup-key")
+  }),
+)
+
+it.effect(
+  "reads Codex account windows using their OAuth credentials and leaves token sharing and API keys unsupported",
+  () =>
+    Effect.gen(function* () {
+      const requests: HttpClientRequest.HttpClientRequest[] = []
+      const ids = ["codex", "sharing", "api"].map((id) => Credential.ID.make(id))
+      const account = yield* readWith(
+        undefined,
+        () =>
+          Response.json({
+            plan_type: "plus",
+            rate_limit: {
+              primary_window: { used_percent: 35, limit_window_seconds: 18000, reset_at: 1793491200 },
+              secondary_window: { used_percent: 85, limit_window_seconds: 604800, reset_at: 1794096000 },
+            },
+          }),
+        requests,
+        (limits) => limits.accounts(),
+        () =>
+          Effect.succeed([
+            {
+              id: Integration.ID.make("openai"),
+              name: "OpenAI",
+              methods: [{ type: "key" }],
+              connections: ids.map((id, index) => ({
+                type: "credential",
+                id,
+                label: id,
+                method: index === 2 ? "key" : "oauth",
+              })),
+            },
+          ]),
+        (connection) =>
+          Effect.succeed(
+            Credential.OAuth.make({
+              type: "oauth",
+              methodID: Integration.MethodID.make(
+                connection.type === "credential" && connection.id === ids[0]
+                  ? "chatgpt-browser"
+                  : "chatgpt-token-sharing",
+              ),
+              access: "codex-access",
+              refresh: "codex-refresh",
+              expires: 0,
+              metadata: { accountID: "test-account" },
+            }),
+          ),
+      )
+      expect(account).toMatchObject([
+        {
+          status: "available",
+          plan: "plus",
+          meters: [
+            { label: "5-hour limit", window: "5h", usedPercent: 35, resetsAt: 1793491200000 },
+            { label: "Weekly limit", window: "7d", usedPercent: 85, resetsAt: 1794096000000 },
+          ],
+        },
+        { status: "unsupported", meters: [] },
+        { status: "unsupported", meters: [] },
+      ])
+      expect(
+        requests.map((request) => [request.url, request.headers.authorization, request.headers["chatgpt-account-id"]]),
+      ).toEqual([["https://chatgpt.com/backend-api/wham/usage", "Bearer codex-access", "test-account"]])
+    }),
+)
+
+it.effect("reads only the matching local Codex account's plan windows for token sharing", () =>
+  Effect.sync(() => {
+    const account = { account: { type: "chatgpt", email: "person@example.test", planType: "plus" } }
+    const rateLimits = {
+      primary: { usedPercent: 35, windowDurationMins: 300, resetsAt: 1793491200 },
+      secondary: { usedPercent: 85, windowDurationMins: 10080, resetsAt: 1794096000 },
+    }
+    const limits = {
+      rateLimits,
+      rateLimitsByLimitId: {
+        codex: rateLimits,
+        additional: { limitName: "Extra", primary: null, secondary: null },
+      },
+    }
+    const plan = UsageLimits.decodeCodexPlan(account, limits)
+    expect(UsageLimits.matchingCodexPlan(plan, "PERSON@example.test")).toEqual({
+      plan: "plus",
+      meters: [
+        { label: "5-hour limit", window: "5h", usedPercent: 35, resetsAt: 1793491200000 },
+        { label: "Weekly limit", window: "7d", usedPercent: 85, resetsAt: 1794096000000 },
+      ],
+    })
+    expect(UsageLimits.matchingCodexPlan(plan, "someone-else@example.test")).toBeUndefined()
+    expect(UsageLimits.decodeCodexPlan({ account: { type: "apiKey" } }, limits)).toBeUndefined()
   }),
 )

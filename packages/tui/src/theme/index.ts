@@ -26,6 +26,7 @@ export const DEFAULT_THEME_NAME = "qcode"
 
 let qcodeTheme: BothModes | undefined
 let opencodeTheme: BothModes | undefined
+let glacierTheme: BothModes | undefined
 let opencodeClassicTheme: BothModes | undefined
 
 export function getQcodeTheme() {
@@ -62,6 +63,45 @@ export function getQcodeTheme() {
   return qcodeTheme
 }
 
+export function getGlacierTheme() {
+  glacierTheme ??= parseThemeDocument(
+    {
+      ...opencode,
+      dark: {
+        ...opencode.dark,
+        hue: {
+          ...opencode.dark.hue,
+          gray: {
+            "100": "#eef7ff",
+            "200": "#b2c9de",
+            "300": "#7994ad",
+            "400": "#4b647f",
+            "500": "#314766",
+            "600": "#223650",
+            "700": "#16273e",
+            "800": "#101e31",
+            "900": "#0a1526",
+          },
+          blue: { ...opencode.dark.hue.blue, "400": "#82d5ff", "500": "#4287b4" },
+          purple: { ...opencode.dark.hue.purple, "400": "#b7a0ff" },
+        },
+        syntax: {
+          ...opencode.base.syntax,
+          keyword: "#b7a0ff",
+          function: "#82d5ff",
+          comment: "#7994ad",
+          variable: "#e2aaf0",
+          type: "#a3c9ff",
+          string: "#a4e1bb",
+          punctuation: "#d5e7f7",
+        },
+      },
+    },
+    "glacier",
+  ) as BothModes
+  return glacierTheme
+}
+
 /** The upstream "opencode" theme. */
 export function getOpenCodeTheme() {
   opencodeTheme ??= parseThemeDocument(opencode, "opencode") as BothModes
@@ -80,6 +120,7 @@ function listThemes(): Record<string, ThemeDocumentSource> {
     ...DEFAULT_THEMES,
     [DEFAULT_THEME_NAME]: getQcodeTheme(),
     opencode: getOpenCodeTheme(),
+    glacier: getGlacierTheme(),
     "opencode-classic": getOpenCodeClassicTheme(),
     ...customThemes,
   }

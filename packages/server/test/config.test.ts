@@ -59,7 +59,7 @@ it.live("returns ordered config entries for the requested directory", () =>
   }),
 )
 
-it.live("updates the global shell without replacing unrelated JSONC", () =>
+it.live("updates the global shell and agent behavior without replacing unrelated JSONC", () =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-config-shells-")))
     const global = path.join(tmp.path, "global")
@@ -81,7 +81,7 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
       fetch(new URL("/api/experimental/config", server.base), {
         method: "PATCH",
         headers: { ...server.headers, "content-type": "application/json" },
-        body: JSON.stringify({ shell: "/bin/zsh" }),
+        body: JSON.stringify({ shell: "/bin/zsh", agent_behavior: "codex" }),
       }),
     )
 
@@ -90,6 +90,23 @@ it.live("updates the global shell without replacing unrelated JSONC", () =>
     expect(text).toContain("// keep this comment")
     expect(text).toContain('"model": "provider/model"')
     expect(text).toContain('"shell": "/bin/zsh"')
+    expect(text).toContain('"agent_behavior": "codex"')
+
+    const project = new URL("/api/config", server.base)
+    project.searchParams.set("location[directory]", tmp.path)
+    const saved = yield* Effect.promise(() => fetch(project, { headers: server.headers }))
+    const entries = Schema.decodeUnknownSync(Schema.Array(Config.Entry))(yield* Effect.promise(() => saved.json()))
+    expect(entries.some((entry) => entry.type === "document" && entry.info.agent_behavior === "codex")).toBe(true)
+
+    const invalid = yield* Effect.promise(() =>
+      fetch(new URL("/api/experimental/config", server.base), {
+        method: "PATCH",
+        headers: { ...server.headers, "content-type": "application/json" },
+        body: JSON.stringify({ agent_behavior: "unknown" }),
+      }),
+    )
+    expect(invalid.status).toBe(400)
+    expect(yield* Effect.promise(() => fs.readFile(config, "utf8"))).toBe(text)
 
     const shells = yield* Effect.promise(() =>
       fetch(new URL("/api/config/shell", server.base), { headers: server.headers }),

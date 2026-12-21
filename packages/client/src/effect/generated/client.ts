@@ -359,6 +359,8 @@ import type {
   WebsearchQueryOutput,
   ExperimentalUsageLimitsInput,
   ExperimentalUsageLimitsOutput,
+  ExperimentalUsageAccountsInput,
+  ExperimentalUsageAccountsOutput,
   ExperimentalUsageMistralInput,
   ExperimentalUsageMistralOutput,
   ExperimentalFlagGetInput,
@@ -2257,6 +2259,12 @@ const EndpointExperimentalUsageLimits = (raw: RawClient["server.usage"]) => (inp
     raw["usage.limits"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointExperimentalUsageAccounts =
+  (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageAccountsInput) =>
+    preserveEffect<ExperimentalUsageAccountsOutput>()(
+      raw["usage.accounts"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalUsageMistral = (raw: RawClient["server.usage"]) => (input?: ExperimentalUsageMistralInput) =>
   preserveEffect<ExperimentalUsageMistralOutput>()(
     raw["usage.mistral"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2264,6 +2272,7 @@ const EndpointExperimentalUsageMistral = (raw: RawClient["server.usage"]) => (in
 
 const adaptGroupExperimentalUsage = (raw: RawClient["server.usage"]) => ({
   limits: EndpointExperimentalUsageLimits(raw),
+  accounts: EndpointExperimentalUsageAccounts(raw),
   mistral: EndpointExperimentalUsageMistral(raw),
 })
 
@@ -2289,9 +2298,13 @@ const adaptGroupConfig = (raw: RawClient["server.config"]) => ({
 
 const EndpointExperimentalConfigUpdate = (raw: RawClient["server.config"]) => (input?: ExperimentalConfigUpdateInput) =>
   preserveEffect<ExperimentalConfigUpdateOutput>()(
-    raw["config.update"]({ payload: { shell: input?.["shell"], experimental: input?.["experimental"] } }).pipe(
-      Effect.mapError(mapClientError),
-    ),
+    raw["config.update"]({
+      payload: {
+        agent_behavior: input?.["agent_behavior"],
+        shell: input?.["shell"],
+        experimental: input?.["experimental"],
+      },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const adaptGroupExperimentalConfig = (raw: RawClient["server.config"]) => ({
@@ -2368,6 +2381,10 @@ const EndpointExperimentalQcodeWorkspace =
           title: input["title"],
           text: input["text"],
           query: input["query"],
+          files: input["files"],
+          skills: input["skills"],
+          redactPaths: input["redactPaths"],
+          includeTools: input["includeTools"],
           policy: input["policy"],
           model: input["model"],
           agent: input["agent"],

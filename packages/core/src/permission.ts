@@ -6,6 +6,7 @@ import { Context, Deferred, Effect, Layer, Schema, Scope } from "effect"
 import { Permission } from "@opencode/schema/permission"
 import type { Tool } from "@opencode/schema/tool"
 import { Bus } from "./bus.js"
+import { KV } from "./kv.js"
 import { Location } from "./location.js"
 import { Agent } from "./agent.js"
 import { SessionErrors } from "./session/error.js"
@@ -152,6 +153,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const kv = yield* KV.Service
     const location = yield* Location.Service
     const agents = yield* Agent.Service
     const sessions = yield* SessionStore.Service
@@ -161,16 +163,25 @@ const layer = Layer.effect(
     const parents = new Map<string, Tool.CallID>()
     let closed = false
 
+    // Record only the permission name and decision, never its resources or feedback.
+    const audit = (request: Request, decision: string) =>
+      kv
+        .set(`qcode:permission:${request.sessionID}:${request.id}:${decision === "asked" ? "asked" : "reply"}`, {
+          id: request.id,
+          title: request.action,
+          text: decision,
+          time: Date.now(),
+        })
+        .pipe(Effect.catchCause(() => Effect.void))
+    const publishReply = (request: Request, reply: Permission.Reply) =>
+      bus
+        .publish(Permission.Event.Replied, { sessionID: request.sessionID, requestID: request.id, reply })
+        .pipe(Effect.tap(() => audit(request, reply)))
+
     const close = Effect.gen(function* () {
       closed = true
       yield* Effect.forEach(Array.from(pending.values()), (item) =>
-        bus
-          .publish(Permission.Event.Replied, {
-            sessionID: item.request.sessionID,
-            requestID: item.request.id,
-            reply: "reject",
-          })
-          .pipe(Effect.ensuring(Deferred.fail(item.deferred, new DeclinedError()))),
+        publishReply(item.request, "reject").pipe(Effect.ensuring(Deferred.fail(item.deferred, new DeclinedError()))),
       )
       pending.clear()
     }).pipe(Effect.uninterruptible)
@@ -265,9 +276,10 @@ const layer = Layer.effect(
           if (pending.has(request.id))
             return yield* Effect.die(new Error(`Duplicate pending permission ID: ${request.id}`))
           pending.set(request.id, item)
-          yield* bus
-            .publish(Permission.Event.Asked, request)
-            .pipe(Effect.onError(() => Effect.sync(() => pending.delete(request.id))))
+          yield* bus.publish(Permission.Event.Asked, request).pipe(
+            Effect.tap(() => audit(request, "asked")),
+            Effect.onError(() => Effect.sync(() => pending.delete(request.id))),
+          )
           return item
         }),
       )
@@ -304,8 +316,8 @@ const layer = Layer.effect(
               // it into ToolFailure and the model continues.
               Effect.catchTag("Permission.DeclinedError", (error) => Effect.die(error)),
               Effect.ensuring(
-                Effect.sync(() => {
-                  pending.delete(item.request.id)
+                Effect.gen(function* () {
+                  if (pending.delete(item.request.id)) yield* audit(item.request, "cancelled")
                 }),
               ),
             )
@@ -335,11 +347,7 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const existing = pending.get(input.requestID)
           if (!existing) return yield* new NotFoundError({ requestID: input.requestID })
-          yield* bus.publish(Permission.Event.Replied, {
-            sessionID: existing.request.sessionID,
-            requestID: existing.request.id,
-            reply: input.reply,
-          })
+          yield* publishReply(existing.request, input.reply)
 
           if (input.reply === "reject") {
             yield* Deferred.fail(
@@ -350,11 +358,7 @@ const layer = Layer.effect(
             for (const [id, item] of pending) {
               if (item.request.sessionID !== existing.request.sessionID) continue
               if (item.request.source?.messageID !== existing.request.source?.messageID) continue
-              yield* bus.publish(Permission.Event.Replied, {
-                sessionID: item.request.sessionID,
-                requestID: item.request.id,
-                reply: "reject",
-              })
+              yield* publishReply(item.request, "reject")
               // Feedback applies to the whole batch, so parallel asks don't end the step.
               yield* Deferred.fail(
                 item.deferred,
@@ -381,11 +385,7 @@ const layer = Layer.effect(
               Effect.catchTag("Session.NotFoundError", () => Effect.undefined),
             )
             if (result?.effect !== "allow") continue
-            yield* bus.publish(Permission.Event.Replied, {
-              sessionID: item.request.sessionID,
-              requestID: item.request.id,
-              reply: "always",
-            })
+            yield* publishReply(item.request, "always")
             yield* Deferred.succeed(item.deferred, undefined)
             pending.delete(id)
           }
@@ -422,5 +422,5 @@ function withoutUndefined(record: Record<string, unknown>): Record<string, unkno
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Bus.node, Location.node, Agent.node, SessionStore.node, PermissionSaved.node, PluginHooks.node],
+  deps: [Bus.node, Location.node, Agent.node, SessionStore.node, PermissionSaved.node, PluginHooks.node, KV.node],
 })

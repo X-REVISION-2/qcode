@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test"
-import { EmbeddedTerminalRenderable, type Renderable } from "@opentui/core"
+import { EmbeddedTerminalRenderable, InputRenderable, type Renderable } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
 import { Effect, FileSystem } from "effect"
 import { Global } from "@opencode/util/global"
@@ -1480,6 +1480,40 @@ test("configured app binding opens settings", async () => {
   const settings = await setup.waitForFrame((frame) => frame.includes("Settings"))
   expect(settings).toContain("Color mode")
   expect(settings).toContain("Animations")
+})
+
+test.each([false, true])("agent behavior uses server settings with new designs %s", async (newDesigns) => {
+  const changes: unknown[] = []
+  await using setup = await createAppFixture({
+    config: {
+      animations: false,
+      experimental: { "new-designs": newDesigns },
+      keybinds: { "opencode.settings": "f6" },
+    },
+    async fetch(url, request) {
+      if (url.pathname === "/api/config")
+        return json([{ type: "document", info: changes.length ? { agent_behavior: "codex" } : { agent_behavior: "claude" } }])
+      if (url.pathname !== "/api/experimental/config") return
+      changes.push(await request.json())
+      return new Response(null, { status: 204 })
+    },
+  })
+  await setup.ready
+  await setup.waitForFrame((frame) => frame.includes("commands"))
+  setup.mockInput.pressKey("F6")
+  await setup.waitForFrame(
+    (frame) => frame.includes("Color mode") && setup.renderer.currentFocusedRenderable instanceof InputRenderable,
+  )
+  await setup.mockInput.typeText("agent behavior")
+  await setup.waitForFrame((frame) => /Agent behavior[^\n]*Claude/.test(frame))
+  setup.mockInput.pressEnter()
+  await setup.waitForFrame((frame) => /Agent behavior[^\n]*Codex/.test(frame))
+  expect(changes).toEqual([{ agent_behavior: "codex" }])
+  expect(setup.config()).not.toHaveProperty("agent_behavior")
+  setup.mockInput.pressArrow("right")
+  await setup.waitForFrame((frame) => frame.includes("Could not confirm"))
+  expect(changes.at(-1)).toEqual({ agent_behavior: "gemini" })
+  expect(setup.captureCharFrame()).toMatch(/Agent behavior[^\n]*Codex/)
 })
 
 test.each([false, true])("Fun settings can disable default Claude verbs with new designs %s", async (newDesigns) => {

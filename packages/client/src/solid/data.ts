@@ -36,6 +36,7 @@ import type {
   ShellInfo,
   SkillInfo,
   ToolContent,
+  UsageLimitsAccount,
   UsageLimitsInfo,
   VcsInfo,
   OpenCodeEvent,
@@ -121,6 +122,8 @@ type LocationData = {
   // The Go allowance and Console budgets of the OpenCode Console workspace the location is signed in to; null when it
   // isn't signed in.
   usageLimits?: UsageLimitsInfo | null
+  // Provider-reported balances for the location's connected accounts and API keys.
+  accountUsage?: UsageLimitsAccount[] | null
   // Currently running shell commands for this location, keyed by shell id. Entries are removed
   // once the command exits or is deleted, so this only ever holds in-flight shells.
   shell?: Record<string, ShellWithLocation>
@@ -859,9 +862,10 @@ export function createData(config: CreateDataInput) {
         refresh(() => result.location.vcs.sync())
         refresh(() => result.project.sync())
         Object.entries(store.location).forEach(([key, data]) => {
-          if (data.flags === undefined || dormantFlags.has(key)) return
           const ref = JSON.parse(key) as [string, string | null]
           const location = { directory: ref[0], workspaceID: ref[1] ?? undefined }
+          if (!dormantFlags.has(key)) refreshLocation("accountUsage", accountUsage, location)
+          if (data.flags === undefined || dormantFlags.has(key)) return
           flags.invalidate(location)
           refresh(() => flags.sync(location))
         })
@@ -1335,6 +1339,10 @@ export function createData(config: CreateDataInput) {
           if (currentAssistant) currentAssistant.retry = undefined
         })
         if (event.type === "session.execution.interrupted" && event.data.reason === "shutdown") return
+        {
+          const location = event.location ?? store.session.info[event.data.sessionID]?.location
+          if (location) refreshLocation("accountUsage", accountUsage, location)
+        }
         // Mirror the projected idle marker so turn boundaries match before the next message read.
         message.insert(event.data.sessionID, {
           id: SessionMessage.ID.fromEvent(event.id),
@@ -1478,6 +1486,7 @@ export function createData(config: CreateDataInput) {
         const ref = JSON.parse(key) as [string, string | null]
         const location = { directory: ref[0], workspaceID: ref[1] ?? undefined }
         refreshUsageLimits(location)
+        refreshLocation("accountUsage", accountUsage, location)
         if (event.type === "credential.updated") {
           refreshLocation("integration", result.location.integration, location)
           return
@@ -1556,6 +1565,7 @@ export function createData(config: CreateDataInput) {
         break
       case "integration.updated": {
         refreshUsageLimits(location)
+        refreshLocation("accountUsage", accountUsage, location)
         const active =
           hasLocation("integration", location) || hasLocation("model", location) || hasLocation("provider", location)
         result.location.integration.invalidate(location)
@@ -1653,6 +1663,14 @@ export function createData(config: CreateDataInput) {
 
   const vcs = locationResource("vcs", (location) => api().vcs.get({ location }))
   const usageLimits = locationResource("usageLimits", (location) => api().experimental.usage.limits({ location }))
+  const accountUsage = locationResource(
+    "accountUsage",
+    (location) =>
+      api()
+        .experimental.usage.accounts({ location }, { signal: AbortSignal.timeout(15_000) })
+        .catch(() => ({ location, data: null })),
+    { alias: true },
+  )
   // Locations whose flags were invalidated by location.shutdown; reconnects skip them until something syncs them again.
   const dormantFlags = new Set<string>()
   const [canonicalDirectory, setCanonicalDirectory] = createStore<Record<string, string>>({})
@@ -2473,6 +2491,7 @@ export function createData(config: CreateDataInput) {
         result.location.provider.invalidate(location)
         result.location.reference.invalidate(location)
         result.location.skill.invalidate(location)
+        accountUsage.invalidate(location)
         flags.invalidate(location)
         result.shell.invalidate(location)
         result.session.form.invalidate("global", location)
@@ -2482,7 +2501,12 @@ export function createData(config: CreateDataInput) {
         return flags.list(ref)?.[key] === true
       },
       flags: { list: flags.list, sync: flags.sync, invalidate: flags.invalidate },
-      usage: { limits: usageLimits.list, sync: usageLimits.sync, invalidate: usageLimits.invalidate },
+      usage: {
+        limits: usageLimits.list,
+        sync: usageLimits.sync,
+        invalidate: usageLimits.invalidate,
+        accounts: accountUsage,
+      },
       agent: locationResource("agent", (location) => api().agent.list({ location })),
       command: locationResource("command", (location) => api().command.list({ location })),
       config: locationResource("config", async (location) => ({

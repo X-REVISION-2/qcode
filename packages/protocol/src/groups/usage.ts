@@ -23,6 +23,21 @@ export const UsageGroup = HttpApiGroup.make("server.usage")
       ),
   )
   .add(
+    HttpApiEndpoint.get("usage.accounts", "/api/experimental/usage/accounts", {
+      query: LocationQuery,
+      success: Location.response(Schema.Array(UsageLimits.Account)),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.usage.accounts",
+          summary: "Get provider account usage",
+          description:
+            "Experimental: may change without compatibility guarantees. Returns available live limits for connected accounts and API keys.",
+        }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.get("usage.mistral", "/api/experimental/usage/mistral", {
       query: LocationQuery,
       success: Location.response(Schema.NullOr(UsageLimits.Mistral)),

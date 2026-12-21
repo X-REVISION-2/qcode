@@ -32,6 +32,7 @@ import {
   type ModelsRevealEvent,
 } from "./machine"
 
+import { AgentBehaviorSetting } from "./agent-behavior"
 import { GoFailover } from "./go-failover"
 import { ModelFallbacks } from "./fallbacks"
 
@@ -225,6 +226,9 @@ export const SettingsModels: Component<{
 
       <div class="settings-tab-body settings-models">
         <div hidden={searching()}>
+          <div data-action="settings-agent-behavior">
+            <AgentBehaviorSetting />
+          </div>
           <GoFailover />
           <ModelFallbacks />
         </div>

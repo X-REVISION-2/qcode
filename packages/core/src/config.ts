@@ -166,19 +166,24 @@ export const layer = (options?: Options) =>
         })
         if (result.type === "rejected") return
         const info = Option.getOrUndefined(decodeInfo(result.encoded))
-        // Switching providers or accounts can share session history with another service or workspace. Only user-level config opts in.
+        // Only user-level config selects the working style or opts into sharing history with a fallback.
         if (
           !globalFile &&
-          info?.experimental &&
-          (info.experimental.model_fallbacks !== undefined || info.experimental.go_failover !== undefined)
+          info &&
+          (info.agent_behavior !== undefined ||
+            info.experimental?.model_fallbacks !== undefined ||
+            info.experimental?.go_failover !== undefined)
         ) {
           return new Info({
             ...info,
-            experimental: new ConfigExperimental.Info({
-              ...info.experimental,
-              model_fallbacks: undefined,
-              go_failover: undefined,
-            }),
+            agent_behavior: undefined,
+            experimental: info.experimental
+              ? new ConfigExperimental.Info({
+                  ...info.experimental,
+                  model_fallbacks: undefined,
+                  go_failover: undefined,
+                })
+              : undefined,
           })
         }
         if (info) return info
@@ -546,10 +551,14 @@ export const layer = (options?: Options) =>
           const updated = yield* Effect.try({
             try: () => {
               const options = { formattingOptions: { tabSize: 2, insertSpaces: true } }
-              const base =
+              const shell =
                 patch.shell === undefined
                   ? text
                   : applyEdits(text, modify(text, ["shell"], patch.shell ?? undefined, options))
+              const base =
+                patch.agent_behavior === undefined
+                  ? shell
+                  : applyEdits(shell, modify(shell, ["agent_behavior"], patch.agent_behavior, options))
               const order = patch.experimental?.model_fallbacks
               const withOrder =
                 order === undefined

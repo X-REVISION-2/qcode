@@ -1,7 +1,8 @@
-import type { ModelInfo, SessionMessageAssistant } from "@opencode/client"
+import type { ModelInfo, SessionMessageAssistant, UsageLimitsAccountMeter } from "@opencode/client"
 import { SessionStats } from "@opencode/schema/session-stats"
 import { openUrl } from "@opencode/util/open"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
+import { useTerminalDimensions } from "@opentui/solid"
 import {
   createEffect,
   createMemo,
@@ -20,6 +21,7 @@ import { Keymap } from "../context/keymap"
 import { useLocal } from "../context/local"
 import { useLocation } from "../context/location"
 import { useTheme } from "../context/theme"
+import { useStorage } from "../context/storage"
 import { SplitBorder } from "../ui/border"
 import { Link } from "../ui/link"
 import { DIALOG_LIST_INSET, DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
@@ -36,6 +38,8 @@ import {
   retryReset,
   servedByConsole,
   usageLevel,
+  quotaProviders,
+  selectQuotaMetric,
   type ModelUsage,
 } from "../util/usage-limits"
 
@@ -72,6 +76,134 @@ export function useUsageLimits() {
   }
 }
 
+export function useAccountUsage() {
+  const data = useData()
+  const location = useLocation()
+  const client = useClient()
+  const ref = () => location.ref ?? data.location.default()
+  const resource = data.location.usage.accounts
+  return {
+    accounts: () => resource.list(ref()),
+    ref,
+    load(refresh = false) {
+      const target = ref()
+      if (client.connection.status() !== "connected") return
+      if (refresh) resource.invalidate(target)
+      void resource.sync(target).catch(() => undefined)
+    },
+  }
+}
+
+export const USAGE_INDICATOR_WIDTH = 9
+
+export function UsageIndicator() {
+  const usage = useAccountUsage()
+  const data = useData()
+  const local = useLocal()
+  const theme = useTheme()
+  const dialog = useDialog()
+  const toast = useToast()
+  const [prefs, update] = useStorage().store<{ provider?: string; metric?: string }>("weekly-usage", { initial: {} })
+  createEffect(() => usage.load())
+  const timer = setInterval(() => usage.load(true), 120_000)
+  onCleanup(() => clearInterval(timer))
+
+  const providers = createMemo(() => quotaProviders(usage.accounts() ?? []))
+  const selected = createMemo(() => {
+    const items = providers()
+    const model = local.model.current()
+    const provider = data.location.provider.list(usage.ref())?.find((item) => item.id === model?.providerID)
+    const current = items.find(
+      (item) => item.account.active && item.account.integrationID === (provider?.integrationID ?? model?.providerID),
+    )
+    return (
+      items.find((item) => item.id === prefs.provider) ??
+      items.find((item) => item.account.active && item.account.integrationID === prefs.provider) ??
+      (selectQuotaMetric(current) ? current : items.find((item) => selectQuotaMetric(item))) ??
+      current ??
+      items[0]
+    )
+  })
+  const metric = () => selectQuotaMetric(selected(), prefs.metric)
+  const remaining = () => metric()?.remaining
+  const ring = () => {
+    const value = remaining()
+    return value === undefined ? "◌" : (["○", "◔", "◑", "◕", "●"][Math.round(value / 25)] ?? "○")
+  }
+  const color = () => {
+    const value = remaining()
+    return value === undefined || value > 15
+      ? theme.text.muted
+      : value > 0
+        ? theme.text.feedback.warning.base
+        : theme.text.feedback.error.base
+  }
+  const open = () => {
+    usage.load(true)
+    dialog.replace(() => (
+      <DialogSelect<{ provider: string; metric?: string }>
+        title="Usage provider & metric"
+        options={providers().flatMap((item) => {
+          const provider = item.id
+          const category = item.title
+          const options: {
+            title: string
+            category: string
+            value: { provider: string; metric?: string }
+            footer: string
+            disabled: boolean
+          }[] = item.metrics.map((entry) => ({
+            title: entry.meter.label,
+            category,
+            value: { provider, metric: entry.meter.label },
+            footer:
+              entry.remaining === undefined
+                ? entry.meter.used === undefined
+                  ? "Unavailable"
+                  : formatDollars(entry.meter.used)
+                : `${Math.round(entry.remaining)}% left`,
+            disabled: entry.remaining === undefined,
+          }))
+          if (!selectQuotaMetric(item)) {
+            options.unshift({
+              title: "Usage unavailable",
+              category,
+              value: { provider, metric: undefined },
+              footer: "Unavailable",
+              disabled: false,
+            })
+          }
+          return options
+        })}
+        current={selected() ? { provider: selected()!.id, metric: metric()?.meter.label } : undefined}
+        onSelect={({ value }) => {
+          void update((draft) => {
+            draft.provider = value.provider
+            draft.metric = value.metric
+          }).catch(toast.error)
+          dialog.clear()
+        }}
+      />
+    ))
+  }
+
+  return (
+    <box
+      id="usage-indicator"
+      width={USAGE_INDICATOR_WIDTH}
+      height={1}
+      flexShrink={0}
+      alignItems="center"
+      justifyContent="center"
+      onMouseUp={open}
+    >
+      <text fg={color()} selectable={false}>
+        {ring()} {remaining() === undefined ? "—" : `${Math.round(remaining()!)}%`}
+      </text>
+    </box>
+  )
+}
+
 /** How a model's limits read where they are short on space: nothing while there's plenty left. */
 export function limitLabel(usage: ModelUsage | undefined, model: ModelInfo) {
   if (!usage) return undefined
@@ -87,7 +219,8 @@ export function DialogProviderUsage() {
   const location = useLocation()
   const dialog = useDialog()
   const theme = useTheme().surface("dialog")
-  const [result] = createResource(() =>
+  const dimensions = useTerminalDimensions()
+  const [result, statsActions] = createResource(() =>
     client.api.experimental.session
       .stats(
         { from: Date.now() - SessionStats.providerUsageWindow, tools: "none" },
@@ -98,14 +231,9 @@ export function DialogProviderUsage() {
         () => null,
       ),
   )
-  const [mistral] = createResource(() =>
-    client.api.experimental.usage
-      .mistral({ location: location.ref ?? data.location.default() }, { signal: AbortSignal.timeout(12_000) })
-      .then(
-        (response) => response.data,
-        () => undefined,
-      ),
-  )
+  const accountUsage = useAccountUsage()
+  const accounts = accountUsage.accounts
+  onMount(() => accountUsage.load(true))
   const names = createMemo(
     () =>
       new Map(
@@ -118,95 +246,196 @@ export function DialogProviderUsage() {
   const rows = createMemo(() => SessionStats.providerUsage(result() ?? []))
   const number = new Intl.NumberFormat()
   const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 4 })
+  const totalTokens = () => rows().reduce((sum, row) => sum + row.tokens, 0)
+  const totalCost = () => rows().reduce((sum, row) => sum + row.cost, 0)
+  const height = () => Math.max(1, Math.floor(dimensions().height * 0.75) - 7)
 
   let scroll: ScrollBoxRenderable | undefined
   const openLimits = () => dialog.replace(() => <DialogUsage />)
-  const mistralBilling = "https://admin.mistral.ai/organization/billing"
-  const openMistral = () => {
-    void openUrl(mistralBilling).catch(() => undefined)
+  const refresh = () => {
+    accountUsage.load(true)
+    void statsActions.refetch()
   }
   Keymap.createLayer(() => ({
     mode: "modal",
     commands: [
       { bind: "return", title: "OpenCode limits", group: "Dialog", run: openLimits },
-      { bind: "m", title: "Open Mistral billing", group: "Dialog", run: openMistral },
+      { bind: "r", title: "Refresh usage", group: "Dialog", run: refresh },
+      {
+        bind: "m",
+        title: "Open Mistral billing",
+        group: "Dialog",
+        run: () => void openUrl("https://admin.mistral.ai/organization/billing").catch(() => undefined),
+      },
       { bind: "escape", title: "Close usage", group: "Dialog", run: () => dialog.clear() },
       { bind: "up", title: "Scroll usage up", group: "Dialog", run: () => scroll?.scrollBy(-1) },
       { bind: "down", title: "Scroll usage down", group: "Dialog", run: () => scroll?.scrollBy(1) },
+      { bind: "pageup", title: "Previous usage page", group: "Dialog", run: () => scroll?.scrollBy(-height()) },
+      { bind: "pagedown", title: "Next usage page", group: "Dialog", run: () => scroll?.scrollBy(height()) },
     ],
   }))
 
   return (
     <DialogLayout
-      header={<DialogHeader title="Provider usage" onClose={() => dialog.clear()} />}
-      footer={{ actions: { primary: [{ title: "OpenCode limits", key: "enter", onTrigger: openLimits }] } }}
+      header={<DialogHeader title="Usage" onClose={() => dialog.clear()} />}
+      footer={{
+        actions: {
+          primary: [
+            { title: "Refresh", key: "r", onTrigger: refresh },
+            { title: "Console limits", key: "enter", onTrigger: openLimits },
+          ],
+        },
+      }}
     >
-      <Link href={mistralBilling} fg={theme.text.base} wrapMode="word">
-        M · Open Mistral billing to check monthly usage and spending cap
-      </Link>
-      <Switch>
-        <Match when={mistral.loading}>
-          <text fg={theme.text.muted}>Loading Mistral budgets…</text>
-        </Match>
-        <Match when={mistral()}>
-          {(budget) => (
-            <For each={["api", "vibe"] as const}>
-              {(kind) => {
-                const amount = () => budget()[kind]
-                const balance = (value: number) => {
-                  const currency = amount().currency
-                  return currency
-                    ? new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value)
-                    : number.format(value)
-                }
-                return (
-                  <text fg={theme.text.base} wrapMode="word">
-                    Mistral {kind === "api" ? "API" : "Vibe"} · {balance(amount().remaining)} of{" "}
-                    {balance(amount().total)} left · Resets {formatReset(amount().resetsAt)}
-                  </text>
-                )
-              }}
-            </For>
-          )}
-        </Match>
-        <Match when={mistral() === null}>
-          <text fg={theme.text.muted} wrapMode="word">
-            Connect Mistral to check your budget in qcode.
-          </text>
-        </Match>
-        <Match when={true}>
-          <text fg={theme.text.muted} wrapMode="word">
-            Couldn’t load budgets with this key. Check Mistral Billing.
-          </text>
-        </Match>
-      </Switch>
-      <text fg={theme.text.muted} wrapMode="word">
-        Last 30 days across projects · Recorded tokens and estimated costs
-      </text>
-      <Switch>
-        <Match when={result.loading}>
-          <text fg={theme.text.muted}>Loading…</text>
-        </Match>
-        <Match when={result() === null}>
-          <text fg={theme.text.feedback.error.base}>Could not load provider usage. Reopen /usage to retry.</text>
-        </Match>
-        <Match when={rows().length === 0}>
-          <text fg={theme.text.muted}>No provider usage recorded.</text>
-        </Match>
-        <Match when={true}>
-          <scrollbox ref={(value) => (scroll = value)} maxHeight={10}>
-            <For each={rows()}>
-              {(row) => (
-                <text fg={theme.text.base} wrapMode="word">
-                  {names().get(row.providerID) ?? row.providerID} · {number.format(row.tokens)} tokens ·{" "}
-                  {money.format(row.cost)}
+      <scrollbox ref={(value) => (scroll = value)} maxHeight={height()}>
+        <box gap={1}>
+          <box gap={1}>
+            <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
+              Accounts & API keys
+            </text>
+            <Switch>
+              <Match when={accounts() === undefined}>
+                <text fg={theme.text.muted}>Checking live provider limits…</text>
+              </Match>
+              <Match when={accounts() === null}>
+                <text fg={theme.text.feedback.error.base} wrapMode="word">
+                  Could not load account usage. Press R to retry.
                 </text>
-              )}
-            </For>
-          </scrollbox>
-        </Match>
-      </Switch>
+              </Match>
+              <Match when={accounts()?.length === 0}>
+                <text fg={theme.text.muted} wrapMode="word">
+                  No connected accounts. Use /connect to add one.
+                </text>
+              </Match>
+              <Match when={true}>
+                <For each={accounts() ?? []}>
+                  {(account) => (
+                    <box gap={1}>
+                      <box>
+                        <text fg={theme.text.base} attributes={TextAttributes.BOLD} wrapMode="word">
+                          {account.provider}
+                          {account.label !== account.provider ? ` · ${account.label}` : ""}
+                        </text>
+                        <text fg={theme.text.muted} wrapMode="word">
+                          {account.method === "oauth"
+                            ? "Account"
+                            : account.method === "external"
+                              ? "External credentials"
+                              : "API key"}
+                          {account.plan ? ` · ${account.plan}` : ""}
+                          {account.active ? " · Active" : " · Saved"}
+                        </text>
+                      </box>
+                      <Switch>
+                        <Match when={account.status === "unsupported"}>
+                          <text fg={theme.text.muted} wrapMode="word">
+                            Live quota unavailable for this provider. See recorded usage below.
+                          </text>
+                        </Match>
+                        <Match when={account.status === "unavailable"}>
+                          <text fg={theme.text.muted} wrapMode="word">
+                            Provider did not return a quota for this connection.
+                          </text>
+                        </Match>
+                        <Match when={true}>
+                          <For each={account.meters}>{(meter) => <AccountUsageMeter meter={meter} />}</For>
+                        </Match>
+                      </Switch>
+                      <Show when={account.usageURL}>
+                        {(url) => (
+                          <Link href={url()} fg={theme.text.muted}>
+                            Manage usage ↗
+                          </Link>
+                        )}
+                      </Show>
+                    </box>
+                  )}
+                </For>
+              </Match>
+            </Switch>
+          </box>
+          <box gap={1}>
+            <box>
+              <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
+                Recorded usage · Last 30 days
+              </text>
+              <text fg={theme.text.muted} wrapMode="word">
+                Across projects on this server, grouped by provider.
+              </text>
+            </box>
+            <Switch>
+              <Match when={result.loading}>
+                <text fg={theme.text.muted}>Loading usage history…</text>
+              </Match>
+              <Match when={result() === null}>
+                <text fg={theme.text.feedback.error.base}>Could not load recorded usage. Press R to retry.</text>
+              </Match>
+              <Match when={rows().length === 0}>
+                <text fg={theme.text.muted}>No usage recorded.</text>
+              </Match>
+              <Match when={true}>
+                <box>
+                  <text fg={theme.text.base} attributes={TextAttributes.BOLD} wrapMode="word">
+                    {number.format(totalTokens())} tokens · {money.format(totalCost())} recorded cost
+                  </text>
+                  <For each={rows()}>
+                    {(row) => (
+                      <text fg={theme.text.base} wrapMode="word">
+                        {names().get(row.providerID) ?? row.providerID} · {number.format(row.tokens)} tokens ·{" "}
+                        {money.format(row.cost)}
+                      </text>
+                    )}
+                  </For>
+                  <text fg={theme.text.muted} wrapMode="word">
+                    Subscription or unpriced usage may have $0 recorded cost.
+                  </text>
+                </box>
+              </Match>
+            </Switch>
+          </box>
+        </box>
+      </scrollbox>
     </DialogLayout>
+  )
+}
+
+function AccountUsageMeter(props: { meter: UsageLimitsAccountMeter }) {
+  const theme = useTheme().surface("dialog")
+  const remaining = () => (props.meter.usedPercent === undefined ? undefined : 100 - props.meter.usedPercent)
+  const filled = () => Math.round((remaining() ?? 0) / 5)
+  const format = (value: number) =>
+    props.meter.currency
+      ? new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency: props.meter.currency,
+          maximumFractionDigits: 4,
+        }).format(value)
+      : new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value)
+  return (
+    <box>
+      <text fg={theme.text.base} wrapMode="word">
+        {props.meter.label}
+      </text>
+      <Show when={remaining() !== undefined}>
+        <text fg={theme.text.base}>
+          <span style={{ fg: remaining() === 0 ? theme.text.feedback.error.base : theme.text.base }}>
+            {"█".repeat(filled())}
+          </span>
+          <span style={{ fg: theme.text.muted }}>{"░".repeat(20 - filled())}</span> {Math.round(remaining() ?? 0)}% left
+        </text>
+      </Show>
+      <Show when={props.meter.used !== undefined || props.meter.resetsAt !== undefined}>
+        <text fg={theme.text.muted} wrapMode="word">
+          {props.meter.used !== undefined
+            ? format(props.meter.used) +
+              (props.meter.limit !== undefined ? ` of ${format(props.meter.limit)}` : "") +
+              " used"
+            : ""}
+          {props.meter.used !== undefined && props.meter.resetsAt !== undefined ? " · " : ""}
+          {props.meter.resetsAt !== undefined ? `Resets ${formatReset(props.meter.resetsAt)}` : ""}
+        </text>
+      </Show>
+    </box>
   )
 }
 

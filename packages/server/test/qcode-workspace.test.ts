@@ -134,6 +134,30 @@ it.live(
       expect((yield* workspace("history")).items?.[0]?.id).toBe("bundles")
       const fakeToken = "ghp_" + "a".repeat(36)
       yield* Effect.promise(() => writeFile(path.join(project.path, "credential-fixture.txt"), `token=${fakeToken}`))
+      const draftCheck = yield* workspace("draft-check", { text: fakeToken, files: ["credential-fixture.txt"] })
+      expect(draftCheck.items?.length).toBe(2)
+      expect(JSON.stringify(draftCheck)).not.toContain(fakeToken)
+      const context = yield* workspace("context", { text: "review", files: ["before.txt", "missing.txt"] })
+      expect(context.text).toContain("Approximately")
+      expect(context.items?.some((item) => item.title === "before.txt")).toBe(true)
+      expect(context.items?.some((item) => item.description?.includes("Missing"))).toBe(true)
+      expect((yield* workspace("worktrees")).items?.some((item) => item.directory === project.path)).toBe(true)
+      yield* workspace("toggle-pin", { id: "doctor" })
+      expect((yield* workspace("pins")).items?.[0]?.id).toBe("doctor")
+      expect((yield* workspace("pins", {}, other.path)).items?.some((item) => item.text === "pinned")).toBe(false)
+      yield* workspace("toggle-pin", { id: "doctor" })
+      expect((yield* workspace("pins")).items?.some((item) => item.text === "pinned")).toBe(false)
+      const task = yield* workspace("save-dev-task", { title: "Fixture", text: "echo qcode-dev-fixture", query: "." })
+      expect((yield* workspace("dev-tasks")).items?.[0]?.id).toBe(task.id!)
+      yield* workspace("start-dev-task", { id: task.id })
+      yield* waitUntil(
+        Effect.gen(function* () {
+          return (yield* workspace("dev-task-output", { id: task.id })).status !== "running"
+        }),
+      )
+      expect((yield* workspace("dev-task-output", { id: task.id })).text).toContain("qcode-dev-fixture")
+      yield* workspace("delete-dev-task", { id: task.id })
+      expect((yield* workspace("dev-tasks")).items).toEqual([])
       const scan = yield* workspace("secrets")
       expect(
         scan.items?.some(
@@ -201,6 +225,17 @@ it.live(
             request.redirect === "error",
         ),
       ).toBe(true)
+      expect((yield* workspace("activity", {}, other.path)).items?.some((item) => item.sessionID === sessionID)).toBe(
+        true,
+      )
+      expect(
+        (yield* workspace("compare-candidates", { sessionID })).items?.some((item) => item.sessionID === childID),
+      ).toBe(true)
+      const comparison = yield* workspace("compare", { sessionID, id: childID })
+      expect(comparison.text).toContain("Workspace session")
+      expect(comparison.text).toContain("Child")
+      expect((yield* workspace("scrub-export", { sessionID })).text).toContain("Distinctive workspace recovery marker")
+      expect((yield* workspace("permission-history", { sessionID })).items).toEqual([])
       const handoff = yield* workspace("handoff", { sessionID })
       expect(handoff.text).toContain("Distinctive workspace recovery marker")
       expect(handoff.text).toContain("Recovered response")
@@ -229,7 +264,11 @@ it.live(
       expect((yield* workspace("label-sessions", { query: "Release" }, other.path)).items).toEqual([])
       yield* workspace("set-labels", { sessionID, text: "" })
       expect((yield* workspace("labels", { sessionID })).items).toEqual([])
-      expect((yield* workspace("progress", { sessionID })).text).toContain("Status: succeeded")
+      yield* waitUntil(
+        Effect.gen(function* () {
+          return (yield* workspace("progress", { sessionID })).text?.includes("Status: succeeded") === true
+        }),
+      )
       const bus = Context.get(server.context, Bus.Service)
       yield* bus.publish(SessionEvent.UsageRecorded, {
         sessionID: Session.ID.make(childID),
@@ -263,6 +302,17 @@ it.live(
       const checked = yield* workspace("check-result", { id: started.id })
       expect(checked.status).toBe("passed")
       expect(checked.text).toContain("verified")
+      yield* call(`/api/session/${childID}/prompt`, "POST", {
+        text: `Synthetic fixture ${fakeToken} /Users/example/project/file.txt`,
+      })
+      yield* call(`/api/experimental/session/${childID}/wait`, "POST", {})
+      const scrubbed = yield* workspace("scrub-export", { sessionID: childID })
+      expect(scrubbed.text).toContain("REDACTED")
+      expect(scrubbed.text).not.toContain(fakeToken)
+      expect(scrubbed.text).not.toContain("/Users/example/project/file.txt")
+      expect((yield* workspace("scrub-export", { sessionID: childID, redactPaths: false })).text).toContain(
+        "/Users/example/project/file.txt",
+      )
     }),
   45_000,
 )

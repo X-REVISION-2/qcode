@@ -89,3 +89,32 @@ export const Mistral = Schema.Struct({
   api: MistralBudget,
   vibe: MistralBudget,
 }).annotate({ identifier: "UsageLimits.Mistral" })
+
+/** A provider-reported time window or monetary allowance. Amounts are in the specified currency. */
+export interface AccountMeter extends Schema.Schema.Type<typeof AccountMeter> {}
+export const AccountMeter = Schema.Struct({
+  label: Schema.String,
+  /** Standard subscription window when the provider exposes one. */
+  window: Schema.Literals(["5h", "7d", "monthly"]).pipe(optional),
+  usedPercent: Percent.pipe(optional),
+  resetsAt: Instant.pipe(optional),
+  used: Schema.Finite.pipe(optional),
+  limit: Schema.Finite.pipe(optional),
+  currency: Schema.String.pipe(optional),
+}).annotate({ identifier: "UsageLimits.AccountMeter" })
+
+/** Usage visible to an individual saved connection or environment key. Contains no credential material. */
+export interface Account extends Schema.Schema.Type<typeof Account> {}
+export const Account = Schema.Struct({
+  integrationID: Schema.String,
+  connectionID: Schema.String.pipe(optional),
+  provider: Schema.String,
+  label: Schema.String,
+  identity: Schema.String.pipe(optional),
+  method: Schema.Literals(["key", "oauth", "external", "env"]),
+  active: Schema.Boolean,
+  status: Schema.Literals(["available", "unsupported", "unavailable"]),
+  plan: Schema.String.pipe(optional),
+  usageURL: Schema.String.pipe(optional),
+  meters: Schema.Array(AccountMeter),
+}).annotate({ identifier: "UsageLimits.Account" })

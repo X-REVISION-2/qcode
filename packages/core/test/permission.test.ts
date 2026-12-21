@@ -5,6 +5,7 @@ import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Bus } from "@opencode/core/bus"
+import { KV } from "@opencode/core/kv"
 import { Location } from "@opencode/core/location"
 import { Permission } from "@opencode/core/permission"
 import { PermissionTable } from "@opencode/core/permission/sql"
@@ -31,6 +32,7 @@ const it = testEffect(
   AppNodeBuilder.build(
     LayerNode.group([
       Database.node,
+      KV.node,
       Bus.node,
       SessionStore.node,
       PermissionSaved.node,
@@ -277,6 +279,14 @@ describe("Permission", () => {
       yield* setRules([])
       expect(yield* service.ask(assertion())).toEqual({ id: Permission.ID.create("per_test"), effect: "ask" })
       expect(yield* service.get(Permission.ID.create("per_test"))).toBeDefined()
+      yield* service.reply({ requestID: Permission.ID.create("per_test"), reply: "once" })
+      const kv = yield* KV.Service
+      const { entries } = yield* kv.scan({ prefix: "qcode:permission:ses_test:per_test:" })
+      expect(entries.map((entry) => entry.value)).toEqual([
+        expect.objectContaining({ title: "read", text: "asked" }),
+        expect.objectContaining({ title: "read", text: "once" }),
+      ])
+      expect(JSON.stringify(entries)).not.toContain("src/index.ts")
     }),
   )
 

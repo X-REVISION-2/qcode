@@ -58,6 +58,17 @@ Desktop starts in qcode's charcoal and orange theme. To apply it to an existing 
 
 In the Desktop composer, use `/mhelp` for model help and `/models` for the model picker. On Windows and Linux, `/ollama` opens the Ollama model list. On macOS, `/mlx` downloads MLX weights without starting inference. Download-only mode requires the Hugging Face CLI (`hf`) on `PATH`. A download continues when the dialog closes. Reopen it to check progress or cancel with **Ctrl+X**. **Ctrl+R** retries catalog search. **Connect an integration → Ollama** on Windows and Linux, or **Exo** on macOS, opens local model setup and selection.
 
+### Agent behavior
+
+In qcode Desktop or the web app, open **Settings → Models → Agent behavior**. In the terminal, run `/settings`, search for **Agent behavior**, and use the arrow keys or Enter to switch styles. Changes save automatically on the connected qcode server and apply to subsequent requests in new and existing chats across projects.
+
+- **qcode** restores the default instructions for your model.
+- **Claude** outlines complex changes and explains important tradeoffs.
+- **Codex** focuses on implementing and testing changes, with short progress updates.
+- **Gemini** traces dependencies and checks how changes work across components.
+
+These presets guide the selected model. They keep your provider, model, tools, permissions, and project instructions in place. Use a qcode server that supports agent behavior.
+
 ### Model fallback
 
 In the OpenCode-based qcode CLI, run `/fallbacks`. In qcode Desktop, open **Settings → Models → Model fallback order**. Both list the server's available models. Enable the models you want to use as fallbacks, then move your preferred model to the top and save. In the CLI, press Enter to toggle a model, Ctrl+Up or Ctrl+Down to move it, and Ctrl+S to save.
@@ -71,3 +82,20 @@ Save two OpenCode Go API keys using provider settings or `/connect`. Leave your 
 
 If Go rejects a request for exceeding quota before any output, qcode tries the same model and variant with the backup key before applying your model fallback order. The backup receives the conversation context for that request. A new turn starts with the active key.
 
+### QCode workspace tools in 1.4
+
+Open these commands from the QCode command palette in either client. Use the palette while a draft is open to inspect the draft without changing it.
+
+| Command | Purpose |
+| --- | --- |
+| `/draft-check` | Check the draft and supported text attachments for likely credentials. Both clients warn before sending recognized credentials. |
+| `/context` | Inspect discovered instructions, selected skills, file references and an approximate token count. |
+| `/worktrees` | Review worktree branches, dirty paths and tracked upstream divergence. |
+| `/activity` | Browse active and recently completed sessions across projects on the connected server. |
+| `/scrub-export` | Preview, copy or save a Markdown transcript with recognized credentials masked and optional path masking or tool output. |
+| `/pins` | Pin favorite QCode workspace commands and launch them from the pinned list. |
+| `/permission-history` | Review recorded interactive tool approval requests and decisions. |
+| `/compare` | Compare the open session with another session in the project. |
+| `/dev-tasks` | Save user-initiated project development commands, start or stop them, and inspect live output. |
+
+Choose **Glacier** in the theme picker for a navy dark appearance with ice-blue accents and violet syntax. The draft and transcript checks are pattern-based. Review any skipped attachments, and inspect a scrubbed transcript before sharing. Dev task output and running processes belong to the connected server, while saved task definitions persist across restarts.

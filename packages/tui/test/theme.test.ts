@@ -45,6 +45,12 @@ test("qcode uses an orange accent in dark and light modes", () => {
   }
 })
 
+test("Glacier resolves its navy and ice-blue palette", () => {
+  const theme = resolveThemeDocument(parseTheme(allThemes().glacier!, "glacier"), "dark")
+  expect(theme.background.base.equals(RGBA.fromHex("#0a1526"))).toBeTrue()
+  expect(theme.text.formfield.selected.equals(RGBA.fromHex("#82d5ff"))).toBeTrue()
+})
+
 test("keeps the experimental opencode2 theme out of the global theme list", () => {
   expect(allThemes().opencode2).toBeUndefined()
   expect(hasTheme("opencode2")).toBe(false)

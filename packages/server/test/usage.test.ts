@@ -10,7 +10,11 @@ import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
 
 /** Requests a location's usage limits from a server whose UsageLimits answers with `get`. */
-const request = (get: UsageLimits.Interface["get"]) =>
+const request = (
+  get: UsageLimits.Interface["get"],
+  accounts: UsageLimits.Interface["accounts"] = () => Effect.succeed([]),
+  endpoint = "limits",
+) =>
   Effect.gen(function* () {
     const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-usage-endpoint-")))
     const global = path.join(tmp.path, "global")
@@ -29,7 +33,7 @@ const request = (get: UsageLimits.Interface["get"]) =>
               service: UsageLimits.Service,
               layer: Layer.succeed(
                 UsageLimits.Service,
-                UsageLimits.Service.of({ get, mistral: () => Effect.succeed(undefined) }),
+                UsageLimits.Service.of({ get, accounts, mistral: () => Effect.succeed(undefined) }),
               ),
               deps: [],
             }),
@@ -37,7 +41,7 @@ const request = (get: UsageLimits.Interface["get"]) =>
         ],
       },
     )
-    const url = new URL("/api/experimental/usage/limits", "http://opencode.local")
+    const url = new URL(`/api/experimental/usage/${endpoint}`, "http://opencode.local")
     url.searchParams.set("location[directory]", tmp.path)
     const response = yield* Effect.promise(() => handler(new Request(url)))
     return { status: response.status, body: yield* Effect.promise(() => response.json()) }
@@ -87,5 +91,26 @@ it.live("reports usage limits Console can't provide as unavailable", () =>
 
     expect(result.status).toBe(503)
     expect(result.body).toMatchObject({ message: "OpenCode Console budgets are unavailable", service: "opencode" })
+  }),
+)
+
+it.live("returns usage windows for a saved provider account", () =>
+  Effect.gen(function* () {
+    const account = {
+      integrationID: "opencode-go",
+      provider: "OpenCode Go",
+      label: "Backup",
+      method: "key" as const,
+      active: false,
+      status: "available" as const,
+      meters: [{ label: "5-hour limit", usedPercent: 40, resetsAt: 1793491200000 }],
+    }
+    const result = yield* request(
+      () => Effect.succeed(undefined),
+      () => Effect.succeed([account]),
+      "accounts",
+    )
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({ data: [account] })
   }),
 )
