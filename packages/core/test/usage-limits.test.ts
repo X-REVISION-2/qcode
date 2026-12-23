@@ -51,16 +51,27 @@ const budget = {
 
 const meter = (status: string, percent: number) => ({ status, percent, resetsAt: "2026-10-24T17:00:00.000Z" })
 
-/** Reads usage limits for a location whose active OpenCode Console connection resolves to `credential`. */
-const readWith = <A>(
+const goUsage = {
+  usage: { rolling: meter("ok", 42), weekly: meter("ok", 18), monthly: meter("rate-limited", 100) },
+}
+
+/** Usage limits for a location whose active OpenCode Console connection resolves to `credential`. */
+const withLimits = <A, E>(
   credential: Credential.Value | undefined,
   respond: (url: string, request: HttpClientRequest.HttpClientRequest) => Response,
-  requests: HttpClientRequest.HttpClientRequest[] = [],
-  select: (limits: UsageLimits.Interface) => Effect.Effect<A, UsageLimits.UnavailableError>,
+  input: {
+    /** Every Console and inference request the limits made. */
+    readonly requests?: HttpClientRequest.HttpClientRequest[]
+    /** Every provider config reload the limits asked for. */
+    readonly refreshes?: string[]
+  },
+  body: (limits: UsageLimits.Interface) => Effect.Effect<A, E>,
   list: Integration.Interface["list"] = () => Effect.succeed([]),
   resolve: Integration.Interface["connection"]["resolve"] = () => Effect.succeed(credential),
-) =>
-  Effect.flatMap(UsageLimits.Service, select).pipe(
+) => {
+  const requests = input.requests ?? []
+  const refreshes = input.refreshes ?? []
+  return Effect.flatMap(UsageLimits.Service, body).pipe(
     Effect.provide(
       UsageLimits.layer.pipe(
         Layer.provide(
@@ -89,13 +100,15 @@ const readWith = <A>(
               oauth: { connect: unused, status: unused, complete: unused, cancel: unused },
               command: { connect: unused, status: unused, cancel: unused },
             }),
-            Layer.succeed(
-              HttpClient.HttpClient,
-              HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
-                Effect.sync(() => {
-                  requests.push(request)
-                  return HttpClientResponse.fromWeb(request, respond(request.url, request))
-                }),
+            Layer.merge(
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
+                  Effect.sync(() => {
+                    requests.push(request)
+                    return HttpClientResponse.fromWeb(request, respond(request.url, request))
+                  }),
+                ),
               ),
               Layer.mock(ProviderRefresh.Service, {
                 register: () => Effect.void,
@@ -120,11 +133,14 @@ const read = (
   refreshes: string[] = [],
 ) => withLimits(credential, respond, { requests, refreshes }, (limits) => limits.get())
 
-const read = (
+const readWith = <A, E>(
   credential: Credential.Value | undefined,
-  respond: (url: string) => Response,
-  requests: HttpClientRequest.HttpClientRequest[] = [],
-) => readWith(credential, respond, requests, (limits) => limits.get())
+  respond: (url: string, request: HttpClientRequest.HttpClientRequest) => Response,
+  requests: HttpClientRequest.HttpClientRequest[],
+  select: (limits: UsageLimits.Interface) => Effect.Effect<A, E>,
+  list: Integration.Interface["list"] = () => Effect.succeed([]),
+  resolve: Integration.Interface["connection"]["resolve"] = () => Effect.succeed(credential),
+) => withLimits(credential, respond, { requests }, select, list, resolve)
 
 it.effect("reads separate API and Vibe balances with the configured Mistral key", () =>
   Effect.gen(function* () {

@@ -10,12 +10,6 @@ import {
   SystemPart,
   type LanguageModel,
   ToolFailure,
-  TransportError,
-  InvalidProviderOutputError,
-  InvalidRequestError,
-  QuotaExceededError,
-  RateLimitError,
-  UnknownProviderError,
   type UserMessage,
   TextPart,
 } from "@opencode/ai/effect"
@@ -64,10 +58,9 @@ import { IdentityPlugin } from "@opencode/core/plugin/identity"
 import { QuestionTool } from "@opencode/core/tool/plugin/question"
 import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
-import { Document, Info } from "@opencode/schema/config"
+import { Document, Info, type AgentBehavior } from "@opencode/schema/config"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import {
@@ -170,7 +163,7 @@ const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
 const replacementModel = testModel("replacement")
-const fallbackModel = LanguageModel.make({ id: "backup", provider: "alternate", route: AnthropicMessages.route })
+const fallbackModel = languageModel({ id: "backup", provider: "alternate", api: Messages.with({ baseURL: "https://api.anthropic.com/v1" }) })
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
 const unknownContextModel = testModel("unknown-context", { context: 0, output: 32_000 })
@@ -259,6 +252,8 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    credentialID: undefined as Credential.ID | undefined,
+    agentBehavior: undefined as AgentBehavior | undefined,
     goBackup: undefined as LanguageModel | undefined,
     compaction,
     experimental: undefined as ConfigExperimental.Info | undefined,
@@ -478,6 +473,7 @@ const layer = Layer.unwrap(
                 keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
               }),
               ...(state.experimental === undefined ? {} : { experimental: state.experimental }),
+              ...(state.agentBehavior === undefined ? {} : { agent_behavior: state.agentBehavior }),
             }),
           }),
         ]),
@@ -2284,8 +2280,6 @@ describe("SessionRunnerLLM", () => {
   })
 
   scenario("switches working style in an existing session without accumulating instructions", function* (s) {
-    const config = yield* Config.Test
-    const entries = yield* config.entries()
     const system = () => s.requests.at(-1)?.system.map((part) => part.text) ?? []
     yield* s.runPrompt("First")
     const original = system()
@@ -2295,7 +2289,7 @@ describe("SessionRunnerLLM", () => {
       ["gemini", "map dependencies"],
       ["qcode", undefined],
     ] as const) {
-      yield* config.setEntries([...entries, new Document({ type: "document", info: new Info({ agent_behavior: style }) })])
+      s.agentBehavior = style
       yield* s.runPrompt("Continue")
       const parts = system()
       expect(parts.filter((text) => original.includes(text))).toEqual(original)
@@ -7559,23 +7553,14 @@ describe("SessionRunnerLLM", () => {
   })
 
   scenario("hands off on quota exhaustion with existing tool results and the same callable tools", function* (s) {
-    const config = yield* Config.Test
-    yield* config.setEntries([
-      ...(yield* config.entries()),
-      new Document({
-        type: "document",
-        info: new Info({
-          experimental: new ConfigExperimental.Info({ model_fallbacks: ["fake/fake-model", "alternate/backup"] }),
-        }),
-      }),
-    ])
+    s.experimental = new ConfigExperimental.Info({ model_fallbacks: ["fake/fake-model", "alternate/backup"] })
     yield* s.llm.push(
       Stream.concat(
         Stream.fromIterable([
-          LLMEvent.stepStart({ index: 0 }),
-          LLMEvent.toolCall({ id: "before-quota", name: "echo", input: { text: "before handoff" } }),
+          StreamEvent.stepStart({ index: 0 }),
+          StreamEvent.toolCall({ id: "before-quota", name: "echo", input: { text: "before handoff" } }),
         ]),
-        Stream.fail(new AIError({ reason: new QuotaExceededError({ message: "Plan exhausted" }) })),
+        Stream.fail(new AIError({ reason: new AIError.QuotaExceeded({ message: "Plan exhausted" }) })),
       ),
       TestLLM.toolCall("after-quota", "echo", { text: "after handoff" }),
       TestLLM.text("Finished on fallback", "fallback-finished"),
@@ -8210,38 +8195,27 @@ describe("SessionRunnerLLM", () => {
   })
 
   scenario("retries a Go quota refusal on the backup before trying a different model", function* (s) {
-    const config = yield* Config.Test
-    yield* config.setEntries([
-      ...(yield* config.entries()),
-      new Document({
-        type: "document",
-        info: new Info({
-          experimental: new ConfigExperimental.Info({
+    s.experimental = new ConfigExperimental.Info({
             go_failover: "test-go-backup",
             model_fallbacks: ["alternate/backup"],
-          }),
-        }),
-      }),
-    ])
-    s.currentModel = LanguageModel.make({ id: "go-model", provider: "opencode-go", route: OpenAIChat.route })
-    s.goBackup = LanguageModel.update(s.currentModel, { options: { headers: { "x-test-go-backup": "yes" } } })
+          })
+    s.currentModel = languageModel({ id: "go-model", provider: "opencode-go", api: ChatCompletions.with({ baseURL: "https://opencode.ai/inference/go/openai/v1" }) })
+    s.goBackup = { ...s.currentModel, options: { ...s.currentModel.options, http: { ...s.currentModel.options?.http, headers: { "x-test-go-backup": "yes" } } } }
+    const failure = yield* httpFailure({
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+      status: 429,
+      headers: {},
+      body: JSON.stringify({ error: { type: "GoUsageLimitError", message: "Go quota reached" } }),
+    })
     yield* s.llm.push(
-      Stream.fail(
-        RequestExecutor.httpFailure({
-          message: "Go quota reached",
-          url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
-          status: 429,
-          responseHeaders: {},
-          responseBody: JSON.stringify({ error: { type: "GoUsageLimitError" } }),
-        }),
-      ),
+      Stream.fail(failure),
       TestLLM.toolCall("go-backup-tool", "echo", { text: "backup tool" }),
       TestLLM.text("Finished with the Go backup", "go-backup-finished"),
     )
     yield* s.runPrompt("Use the Go model")
 
     expect(s.requests.map((request) => String(request.model.id))).toEqual(["go-model", "go-model", "go-model"])
-    expect(s.requests.map((request) => request.model.options?.headers?.["x-test-go-backup"])).toEqual([
+    expect(s.requests.map((request) => request.model.options?.http?.headers?.["x-test-go-backup"])).toEqual([
       undefined,
       "yes",
       "yes",
@@ -8250,7 +8224,7 @@ describe("SessionRunnerLLM", () => {
 
     yield* s.llm.push(TestLLM.text("Back on the active key", "go-active-finished"))
     yield* s.runPrompt("Use the active key again")
-    expect(s.requests.at(-1)?.model.options?.headers?.["x-test-go-backup"]).toBeUndefined()
+    expect(s.requests.at(-1)?.model.options?.http?.headers?.["x-test-go-backup"]).toBeUndefined()
   })
 
   scenario("records OpenCode Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {

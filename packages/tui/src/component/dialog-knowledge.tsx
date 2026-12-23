@@ -8,7 +8,7 @@ import { DialogPrompt } from "../ui/dialog-prompt"
 import { DialogSelect, type DialogSelectRef } from "../ui/dialog-select"
 import { useToast } from "../ui/toast"
 import { useClipboard } from "../context/clipboard"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../util/terminal-dimensions"
 import type { PromptRef } from "./prompt"
 
 type API = OpenCodeClient["server.knowledge"]

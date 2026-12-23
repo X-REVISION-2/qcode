@@ -2049,6 +2049,7 @@ describe("ModelResolver", () => {
       } as const
       const backup = { ...primary, id: Credential.ID.make("backup"), label: "Backup" }
       const resolverLayer = ModelResolver.layer.pipe(
+        Layer.provide(noIdentities),
         Layer.provide(Layer.mock(Provider.Service, { get: () => Effect.undefined })),
         Layer.provide(Layer.mock(Model.Service, { get: () => Effect.succeed(selected) })),
         Layer.provide(
@@ -2064,7 +2065,6 @@ describe("ModelResolver", () => {
               key: () => Effect.die("unused"),
               external: () => Effect.die("unused"),
               activate: () => Effect.die("unused"),
-              update: () => Effect.die("unused"),
               remove: () => Effect.die("unused"),
               status: () => Effect.die("unused"),
             },
@@ -2095,17 +2095,9 @@ describe("ModelResolver", () => {
       const next = yield* resolver.goFailover(current, backup.id)
       expect(next?.ref).toEqual(current.ref)
       if (!next) throw new Error("Expected a backup model")
-      const auth = (model: LanguageModel) =>
-        model.route.auth.apply({
-          request: ai.request({ model, prompt: "Hello" }),
-          method: "POST",
-          url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
-          body: "{}",
-          headers: Headers.empty,
-        })
-      expect((yield* auth(current.model)).authorization).toBe("Bearer primary-token")
-      expect((yield* auth(next.model)).authorization).toBe("Bearer backup-token")
-      expect(next.model.route.endpoint).toEqual(current.model.route.endpoint)
+      expect((yield* sent(current.model)).headers.authorization).toBe("Bearer primary-token")
+      expect((yield* sent(next.model)).headers.authorization).toBe("Bearer backup-token")
+      expect(next.model.api.baseURL).toEqual(current.model.api.baseURL)
     }),
   )
 
