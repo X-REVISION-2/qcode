@@ -1,5 +1,5 @@
 import { For, onMount, Show } from "solid-js"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../util/terminal-dimensions"
 import { useConfig } from "../config"
 import { useTheme } from "../context/theme"
 import { createAnimatable, tween } from "../ui/animation"

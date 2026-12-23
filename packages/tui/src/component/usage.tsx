@@ -3,7 +3,7 @@ import type { ModelInfo, SessionMessageAssistant, UsageLimitsAccountMeter } from
 import { SessionStats } from "@opencode/schema/session-stats"
 import { openUrl } from "@opencode/util/open"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../util/terminal-dimensions"
 import {
   createEffect,
   createMemo,

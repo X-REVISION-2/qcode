@@ -12,6 +12,9 @@ export async function createAppFixture(
     width?: number
     height?: number
     demo?: boolean
+    targetFps?: number
+    maxFps?: number
+    reconnectDelay?: TuiInput["reconnectDelay"]
     state?: string
     config?: Config.Info
     args?: TuiInput["args"]

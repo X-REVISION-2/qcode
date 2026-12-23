@@ -1,5 +1,5 @@
 import type { ScrollBoxRenderable } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../util/terminal-dimensions"
 import { For } from "solid-js"
 import { Keymap } from "../context/keymap"
 import { useLocal } from "../context/local"
