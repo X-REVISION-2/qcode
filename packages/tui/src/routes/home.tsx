@@ -10,7 +10,7 @@ import { useData } from "../context/data"
 import { useLocation } from "../context/location"
 import { FormPrompt } from "./session/form"
 import { Slot } from "../plugin/render"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../util/terminal-dimensions"
 import { useTheme } from "../context/theme"
 import { useUpdateNotification } from "../context/update-notification"
 import { useExit } from "../context/exit"
@@ -41,9 +41,10 @@ export function Home(props: { playOpening: () => boolean }) {
 
   // Track only the route location and (when absent) the default location; location.set
   // reads other signals internally and tracking them would re-assert the route location
-  // after the user overrides it with /cd.
+  // after the user overrides it with /cd. Copy the fields: navigating Home to Home reconciles
+  // the route's location object in place, so tracking the object alone misses the change.
   createEffect(() => {
-    const target = currentLocation()
+    const target = { ...currentLocation() }
     untrack(() => location.set(target))
   })
 

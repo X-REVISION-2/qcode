@@ -1,5 +1,5 @@
 import { RGBA, TextAttributes, type BoxRenderable } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import { createMemo, createSignal, Show } from "solid-js"
 import { useTheme } from "../../context/theme"
 import { Locale } from "../../util/locale"
@@ -13,8 +13,6 @@ export function PromptMetadataRow(props: {
   modelHelp?: boolean
   provider: string
   variant?: string
-  /** The model's selected speed; unset at its standard speed. */
-  speed?: string
   /** What the workspace's limits leave for the model, once it is running low. */
   limit?: { readonly text: string; readonly danger: boolean }
   muted: boolean
@@ -37,7 +35,6 @@ export function PromptMetadataRow(props: {
       model: props.modelHelp ? "/mhelp for model help" : props.model,
       provider: props.modelHelp ? "" : props.provider,
       variant: props.modelHelp ? undefined : props.variant,
-      speed: props.modelHelp ? undefined : props.speed,
       limit: props.modelHelp ? undefined : props.limit?.text,
     })
   })
@@ -100,18 +97,6 @@ export function PromptMetadataRow(props: {
                 </>
               )}
             </Show>
-            <Show when={layout().speed}>
-              {(speed) => (
-                <>
-                  <text flexShrink={0} fg={fade(theme.text.muted, props.modelAlpha)}>
-                    ·
-                  </text>
-                  <text flexShrink={0} fg={fade(props.muted ? theme.text.muted : theme.text.base, props.modelAlpha)}>
-                    {speed()}
-                  </text>
-                </>
-              )}
-            </Show>
             <Show when={layout().limit ? props.limit : undefined}>
               {(limit) => (
                 <text
@@ -141,7 +126,6 @@ type Layout = {
   model: string
   provider?: string
   variant?: string
-  speed?: string
   limit?: string
 }
 
@@ -153,24 +137,22 @@ function promptMetadataLayout(input: {
   model: string
   provider: string
   variant?: string
-  speed?: string
   limit?: string
 }) {
   const agent = input.terminalWidth < 44 ? undefined : input.agent
   const provider = input.terminalWidth < 44 ? "" : input.provider
   const limit = input.limit
-  const selection = { variant: input.variant, speed: input.speed, limit }
+  const selection = { variant: input.variant, limit }
   const candidates: Layout[] = [
     { agent, auto: input.auto, model: input.model, provider, ...selection },
     { agent, model: input.model, provider, ...selection },
-    { agent, model: input.model, provider: provider.split(" / ").at(-1) ?? provider, ...selection },
     { agent, model: input.model, ...selection },
   ]
   const fit = candidates.find((candidate) => stringWidth(text(candidate)) <= input.width)
   if (fit) return fit
 
   const prefix = agent ? `${agent} · ` : ""
-  const suffix = `${input.variant ? ` · ${input.variant}` : ""}${input.speed ? ` · ${input.speed}` : ""}${limit ? `  ${limit}` : ""}`
+  const suffix = `${input.variant ? ` · ${input.variant}` : ""}${limit ? `  ${limit}` : ""}`
   return {
     agent,
     model: Locale.truncateWidth(
@@ -188,7 +170,6 @@ function text(input: Layout) {
     ...(input.model ? [...(input.agent ? ["·"] : []), input.model] : []),
     ...(input.provider ? [input.provider] : []),
     ...(input.variant ? ["·", input.variant] : []),
-    ...(input.speed ? ["·", input.speed] : []),
     ...(input.limit ? [` ${input.limit}`] : []),
   ].join(" ")
 }

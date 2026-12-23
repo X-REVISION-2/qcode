@@ -958,7 +958,7 @@ export const QcodeHandler = HttpApiBuilder.group(Api, "server.qcode", (handlers)
           const resolver = yield* ModelResolver.Service
           const resolved = yield* resolver.resolve(selected).pipe(Effect.mapError((err) => error(err.message)))
           if (!resolved) return yield* error("The model could not be resolved.")
-          const blocked = yield* QcodePolicy.blocked(kv, store, session, resolved.model.route.endpoint.baseURL)
+          const blocked = yield* QcodePolicy.blocked(kv, store, session, resolved.model.api.baseURL)
           if (blocked) return yield* error(blocked)
           yield* sessionService
             .switchModel({ sessionID: session.id, model: selected })

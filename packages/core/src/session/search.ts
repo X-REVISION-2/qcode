@@ -26,7 +26,7 @@ const MAX_MATCHES_PER_SESSION = 3
 const VISIBLE_TYPES = ["user", "assistant", "compaction", "shell", "synthetic", "skill"] as const
 const VISIBLE_WITH_SYSTEM = [...VISIBLE_TYPES, "system"] as const
 
-export class IndexUnavailableError extends Schema.TaggedError<IndexUnavailableError>()(
+class IndexUnavailableError extends Schema.TaggedError<IndexUnavailableError>()(
   "SessionSearch.IndexUnavailableError",
   {
     reason: Schema.String,
@@ -37,7 +37,7 @@ export class IndexUnavailableError extends Schema.TaggedError<IndexUnavailableEr
   }
 }
 
-export class SessionNotFoundError extends Schema.TaggedError<SessionNotFoundError>()(
+class SessionNotFoundError extends Schema.TaggedError<SessionNotFoundError>()(
   "SessionSearch.SessionNotFoundError",
   {
     sessionID: Session.ID,
@@ -48,7 +48,7 @@ export class SessionNotFoundError extends Schema.TaggedError<SessionNotFoundErro
   }
 }
 
-export class MessageNotFoundError extends Schema.TaggedError<MessageNotFoundError>()(
+class MessageNotFoundError extends Schema.TaggedError<MessageNotFoundError>()(
   "SessionSearch.MessageNotFoundError",
   {
     sessionID: Session.ID,
@@ -60,9 +60,7 @@ export class MessageNotFoundError extends Schema.TaggedError<MessageNotFoundErro
   }
 }
 
-export type Error = IndexUnavailableError | SessionNotFoundError | MessageNotFoundError
-
-export const SessionSummary = Schema.Struct({
+const SessionSummary = Schema.Struct({
   sessionID: Session.ID,
   title: Schema.String,
   directory: Schema.String,
@@ -70,26 +68,21 @@ export const SessionSummary = Schema.Struct({
   updated: Schema.String,
   parentID: Session.ID.pipe(optional),
 })
-export type SessionSummary = typeof SessionSummary.Type
+type SessionSummary = typeof SessionSummary.Type
 
-export const Match = Schema.Struct({
+const Match = Schema.Struct({
   messageID: SessionMessage.ID.pipe(optional),
   type: Schema.String,
   time: Schema.String,
   snippet: Schema.String,
 })
-export type Match = typeof Match.Type
+type Match = typeof Match.Type
 
-export const SearchResult = Schema.Struct({
-  sessionID: Session.ID,
-  title: Schema.String,
-  directory: Schema.String,
-  created: Schema.String,
-  updated: Schema.String,
-  parentID: Session.ID.pipe(optional),
+const SearchResult = Schema.Struct({
+  ...SessionSummary.fields,
   matches: Schema.Array(Match),
 })
-export type SearchResult = typeof SearchResult.Type
+type SearchResult = typeof SearchResult.Type
 
 export const SearchOutput = Schema.Struct({
   next: Schema.NullOr(Schema.Number).pipe(optional),
@@ -98,23 +91,23 @@ export const SearchOutput = Schema.Struct({
 })
 export type SearchOutput = typeof SearchOutput.Type
 
-export const CallDetail = Schema.Struct({
+const CallDetail = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
   error: Schema.String.pipe(optional),
   input: Schema.String.pipe(optional),
   output: Schema.String.pipe(optional),
 })
-export type CallDetail = typeof CallDetail.Type
+type CallDetail = typeof CallDetail.Type
 
-export const ReadMessage = Schema.Struct({
+const ReadMessage = Schema.Struct({
   messageID: SessionMessage.ID,
   type: Schema.String,
   time: Schema.String,
   text: Schema.String.pipe(optional),
   calls: Schema.Array(Schema.Union([Schema.String, CallDetail])).pipe(optional),
 })
-export type ReadMessage = typeof ReadMessage.Type
+type ReadMessage = typeof ReadMessage.Type
 
 // The cursors come before messages, so they survive when a long page is cut at the tool output limit.
 export const ReadOutput = Schema.Struct({
@@ -125,7 +118,7 @@ export const ReadOutput = Schema.Struct({
 })
 export type ReadOutput = typeof ReadOutput.Type
 
-export interface SearchInput {
+interface SearchInput {
   readonly query?: string
   /** Only sessions in this project. Ignored when `sessionID` is set. */
   readonly projectID?: Project.ID
@@ -136,7 +129,7 @@ export interface SearchInput {
   readonly offset?: number
 }
 
-export interface ReadInput {
+interface ReadInput {
   readonly sessionID: Session.ID
   readonly messageID?: SessionMessage.ID
   readonly direction?: "around" | "before" | "after"
@@ -144,7 +137,7 @@ export interface ReadInput {
   readonly full?: boolean
 }
 
-export interface Interface {
+interface Interface {
   readonly search: (input?: SearchInput) => Effect.Effect<SearchOutput, IndexUnavailableError>
   readonly read: (input: ReadInput) => Effect.Effect<ReadOutput, SessionNotFoundError | MessageNotFoundError>
 }
@@ -270,15 +263,19 @@ const searchSessions = Effect.fnUntraced(function* (
   const messageIDs = Array.from(grouped.entries()).flatMap(([sessionID, sources]) =>
     sources.flatMap((source) => (source === sessionID ? [] : [SessionMessage.ID.make(source)])),
   )
-  const messageRows = yield* db
-    .select()
-    .from(SessionMessageTable)
-    .where(inArray(SessionMessageTable.id, messageIDs))
-    .all()
-    .pipe(Effect.orDie)
+  const messageRows =
+    messageIDs.length === 0
+      ? []
+      : yield* db
+          .select()
+          .from(SessionMessageTable)
+          .where(inArray(SessionMessageTable.id, messageIDs))
+          .all()
+          .pipe(Effect.orDie)
   const messageMap = new Map(
     (yield* decodeWindowRows(db, messageRows)).map((decoded) => [decoded.row.id, decoded] as const),
   )
+  const terms = parseSnippetTerms(input.query)
 
   const results: SearchResult[] = []
   for (const [sessionID, sources] of grouped) {
@@ -291,7 +288,7 @@ const searchSessions = Effect.fnUntraced(function* (
         matches.push({
           type: "title",
           time: formatTime(session.time_created),
-          snippet: makeSnippet(session.title, input.query),
+          snippet: makeSnippet(session.title, terms),
         })
         continue
       }
@@ -303,7 +300,7 @@ const searchSessions = Effect.fnUntraced(function* (
         messageID: decoded.row.id,
         type: decoded.row.type,
         time: formatTime(decoded.row.time_created),
-        snippet: makeSnippet(text, input.query),
+        snippet: makeSnippet(text, terms),
       })
     }
     if (matches.length === 0) continue
@@ -336,21 +333,16 @@ const readSession = Effect.fnUntraced(function* (
   const filter = and(eq(SessionMessageTable.session_id, input.sessionID), inArray(SessionMessageTable.type, visible))
   const limit = clamp(input.limit ?? 7, 1, 50)
   const direction = input.direction ?? "around"
-  const older = (seq: number | undefined, count: number) =>
+  const pageRows = (dir: "older" | "newer", seq: number | undefined, count: number) =>
     db
       .select()
       .from(SessionMessageTable)
-      .where(seq === undefined ? filter : and(filter, lt(SessionMessageTable.seq, seq)))
-      .orderBy(desc(SessionMessageTable.seq))
-      .limit(count + 1)
-      .all()
-      .pipe(Effect.orDie)
-  const newer = (seq: number | undefined, count: number) =>
-    db
-      .select()
-      .from(SessionMessageTable)
-      .where(seq === undefined ? filter : and(filter, gt(SessionMessageTable.seq, seq)))
-      .orderBy(asc(SessionMessageTable.seq))
+      .where(
+        seq === undefined
+          ? filter
+          : and(filter, dir === "older" ? lt(SessionMessageTable.seq, seq) : gt(SessionMessageTable.seq, seq)),
+      )
+      .orderBy(dir === "older" ? desc(SessionMessageTable.seq) : asc(SessionMessageTable.seq))
       .limit(count + 1)
       .all()
       .pipe(Effect.orDie)
@@ -369,8 +361,8 @@ const readSession = Effect.fnUntraced(function* (
   if (anchor && direction === "around") {
     const beforeCount = Math.floor((limit - 1) / 2)
     const afterCount = limit - 1 - beforeCount
-    const before = yield* older(anchor.seq, beforeCount)
-    const after = yield* newer(anchor.seq, afterCount)
+    const before = yield* pageRows("older", anchor.seq, beforeCount)
+    const after = yield* pageRows("newer", anchor.seq, afterCount)
     const rows = [...before.slice(0, beforeCount).toReversed(), anchor, ...after.slice(0, afterCount)]
     return formatReadOutput(
       session,
@@ -382,7 +374,7 @@ const readSession = Effect.fnUntraced(function* (
   }
 
   if (direction === "after") {
-    const rows = yield* newer(anchor?.seq, limit)
+    const rows = yield* pageRows("newer", anchor?.seq, limit)
     const page = rows.slice(0, limit)
     return formatReadOutput(
       session,
@@ -393,7 +385,7 @@ const readSession = Effect.fnUntraced(function* (
     )
   }
 
-  const rows = yield* older(anchor?.seq, limit)
+  const rows = yield* pageRows("older", anchor?.seq, limit)
   const page = rows.slice(0, limit).toReversed()
   return formatReadOutput(
     session,
@@ -410,13 +402,30 @@ type DecodedRow = {
 }
 
 /** Decodes rows without hydrating media blobs. A row that no longer decodes is skipped instead of failing the page. */
-const decodeWindowRows = (db: DatabaseService, rows: ReadonlyArray<typeof SessionMessageTable.$inferSelect>) =>
-  Effect.forEach(rows, (row) =>
-    SessionHistory.decodeMessageRowsWithRefs(db, [row]).pipe(
-      Effect.map(([message]) => (message ? [{ row, message }] : [])),
-      Effect.orElseSucceed(() => []),
+const decodeWindowRows = (
+  db: DatabaseService,
+  rows: ReadonlyArray<typeof SessionMessageTable.$inferSelect>,
+): Effect.Effect<DecodedRow[]> => {
+  if (rows.length === 0) return Effect.succeed([])
+  return SessionHistory.decodeMessageRowsWithRefs(db, rows).pipe(
+    Effect.map((messages) =>
+      rows.flatMap((row, index) => {
+        const message = messages[index]
+        return message ? [{ row, message }] : []
+      }),
     ),
-  ).pipe(Effect.map((decoded): DecodedRow[] => decoded.flat()))
+    Effect.catch(() =>
+      rows.length === 1
+        ? Effect.succeed([])
+        : Effect.forEach(rows, (row) =>
+            SessionHistory.decodeMessageRowsWithRefs(db, [row]).pipe(
+              Effect.map(([message]) => (message ? [{ row, message }] : [])),
+              Effect.orElseSucceed(() => []),
+            ),
+          ).pipe(Effect.map((decoded) => decoded.flat())),
+    ),
+  )
+}
 
 function formatReadOutput(
   session: typeof SessionTable.$inferSelect,
@@ -573,7 +582,7 @@ export const literal = Effect.fn("SessionSearch.literal")(function* (
           messageID: message.id,
           type: message.type,
           time: DateTime.formatIso(message.time.created),
-          snippet: makeSnippet(text, input.query),
+          snippet: makeSnippet(text, parseSnippetTerms(input.query)),
         })
         found++
         if (matches.length >= MAX_MATCHES_PER_SESSION || found >= limit) break
@@ -663,16 +672,18 @@ function plainOrQuery(folded: string) {
  * Normalizes `text` the same way FTS5 + `Folds` index it while keeping a map back to original character offsets,
  * so the returned excerpt centers on accented or stemmed matches while preserving the original spelling.
  */
-function makeSnippet(text: string, query: string) {
-  const { normalized, offsets } = normalizeWithOffsets(text)
-  const terms = Array.from(
+function parseSnippetTerms(query: string) {
+  return Array.from(
     new Set(
       normalizeText(query)
         .split(/[^\p{L}\p{N}]+/u)
         .filter((term) => term.length > 0 && term !== "and" && term !== "or" && term !== "not"),
     ),
   ).toSorted((a, b) => b.length - a.length)
+}
 
+function makeSnippet(text: string, terms: ReadonlyArray<string>) {
+  const { normalized, offsets } = normalizeWithOffsets(text)
   const exact = terms.map((term) => normalized.indexOf(term)).find((at) => at >= 0)
   const stemmed =
     exact !== undefined ? exact : terms.map((term) => normalized.indexOf(stemPrefix(term))).find((at) => at >= 0)
@@ -703,14 +714,41 @@ function normalizeWithOffsets(value: string) {
   let normalized = ""
   const offsets: number[] = []
   let offset = 0
-  for (const char of value) {
-    const piece = normalizeText(char)
-    for (let j = 0; j < piece.length; j++) {
-      normalized += piece[j]
-      offsets.push(offset)
-    }
-    offset += char.length
+  let runStart = 0
+
+  const flushAscii = (end: number) => {
+    if (end > runStart) normalized += value.slice(runStart, end).toLowerCase()
   }
+
+  while (offset < value.length) {
+    const code = value.charCodeAt(offset)
+    if (code < 128) {
+      // Unicode \p{Diacritic} strips ASCII '^' (94) and '`' (96).
+      if (code === 94 || code === 96) {
+        flushAscii(offset)
+        offset += 1
+        runStart = offset
+        continue
+      }
+      offsets.push(offset)
+      offset += 1
+      continue
+    }
+    flushAscii(offset)
+    const isSurrogatePair =
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      offset + 1 < value.length &&
+      value.charCodeAt(offset + 1) >= 0xdc00 &&
+      value.charCodeAt(offset + 1) <= 0xdfff
+    const step = isSurrogatePair ? 2 : 1
+    const piece = normalizeText(value.slice(offset, offset + step))
+    normalized += piece
+    for (let j = 0; j < piece.length; j++) offsets.push(offset)
+    offset += step
+    runStart = offset
+  }
+  flushAscii(offset)
   return { normalized, offsets }
 }
 
