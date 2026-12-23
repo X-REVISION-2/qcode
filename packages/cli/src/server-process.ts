@@ -16,6 +16,8 @@ import { PortOwner } from "./services/port-owner"
 import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
 import { ServiceRegistration } from "./services/service-registration"
+import { accountHost, openDatabase } from "./services/google"
+import { googleUI } from "./services/google/routes"
 import { RemoteTunnel } from "./services/remote-tunnel"
 import { WebUi } from "./services/web-ui"
 import { databasePath } from "./database-path"
@@ -98,6 +100,15 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
       const remote = { urls: [] as ReadonlyArray<string> }
+      const sharing = config.remote && config.googleHost
+      const db = sharing
+        ? yield* Effect.acquireRelease(
+            Effect.try(() => openDatabase(global.state)),
+            (db) => Effect.sync(() => db.close()),
+          )
+        : undefined
+      const host = sharing && db ? accountHost(db, sharing) : undefined
+      const live = () => Boolean(sharing && remote.urls[0] === sharing.origin)
       const launch = start(
         {
           app: {
@@ -109,6 +120,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           port,
           cors: options.cors ?? config.cors,
           password,
+          accountAccess: host ? async (password) => live() && host.authorize(password) : undefined,
           pty: { handoff },
           simulation: truthy(process.env.OPENCODE_SIMULATE),
           database: {
@@ -164,7 +176,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                   })
                 }),
             },
-        transform,
+        host ? googleUI(host.handle, live, transform) : transform,
         () => remote.urls,
       )
       const server = yield* launch.pipe(

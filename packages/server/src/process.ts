@@ -83,6 +83,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     options.app?.version ?? "unknown",
     urls,
     Global.Path.tmp,
+    options.accountAccess,
   )
   // Request fibers may continue inbound trace context, but must not inherit the server startup parent.
   yield* bound.http
@@ -211,8 +212,9 @@ function dispatch(
   version: string,
   urls: () => ReadonlyArray<string>,
   tmp: string,
+  accountAccess: ServerOptions["accountAccess"],
 ): App {
-  const auth = ServerAuth.Config.of({ password: Option.some(password), username: "opencode" })
+  const auth = ServerAuth.Config.of({ password: Option.some(password), username: "opencode", accountAccess })
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest
     const url = new URL(request.url, "http://localhost")

@@ -22,3 +22,30 @@ test("session tokens expire, resist tampering, and are revoked by changing the p
   expect(ServerAuth.verifySession(token, { ...config, password: Option.some("rotated") }, now)).toBe(false)
   expect(ServerAuth.issueSession({ ...config, password: Option.none() })).toBeUndefined()
 })
+
+test("account access requires opt-in, an approved grant and the server username", async () => {
+  const { authorizedRequest } = await import("../src/middleware/authorization")
+  const { HttpServerRequest } = await import("effect/http")
+  const { Effect } = await import("effect")
+  const grant = "qc1_" + "a".repeat(43)
+  const request = (password: string, accountAccess?: ServerAuth.Info["accountAccess"], username = "opencode") => {
+    const authorization = "Basic " + Buffer.from(username + ":" + password).toString("base64")
+    return Effect.runPromise(
+      authorizedRequest(
+        HttpServerRequest.fromWeb(new Request("https://host.example.com/api/info", { headers: { authorization } })),
+        { password: Option.some("local"), username: "opencode", accountAccess },
+      ),
+    )
+  }
+  const check = async (password: string) => password === grant
+  expect(await request(grant)).toBe(false)
+  expect(await request(grant, check)).toBe(true)
+  expect(await request(grant, check, "other")).toBe(false)
+  expect(await request("other", async () => true)).toBe(false)
+  expect(
+    await request(grant, async () => {
+      throw new Error("offline")
+    }),
+  ).toBe(false)
+  expect(await request("local", check)).toBe(true)
+})

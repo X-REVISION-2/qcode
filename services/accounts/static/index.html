@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="strict-origin" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; form-action https://*.opentunnel.xyz"
+    />
+    <title>Connect to a computer · qcode</title>
+    <link rel="icon" href="/qcode.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <img src="/qcode.svg" width="117" height="34" alt="qcode" />
+      <section id="open" hidden>
+        <h1>Connect to a computer</h1>
+        <p>On your computer, go to Settings → Pairing and choose Copy link.</p>
+        <form id="link">
+          <label for="address">Computer link</label>
+          <input
+            type="url"
+            id="address"
+            required
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="https://…/qcode/"
+          />
+          <button>Open computer <span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+      <section id="login" hidden>
+        <h1>Sign in to qcode</h1>
+        <p>Continue only if you trust this computer. It will receive your Google identity and email.</p>
+        <div class="computer">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <path d="M12 17v4M7 21h10" />
+          </svg>
+          <span id="host"></span>
+        </div>
+        <div id="google"></div>
+        <p id="status" role="status">Loading Google sign-in…</p>
+      </section>
+      <noscript>Enable JavaScript to connect to your computer.</noscript>
+      <p id="error" role="alert"></p>
+      <footer>Your chats and agents stay on the shared computer.</footer>
+    </main>
+  </body>
+</html>

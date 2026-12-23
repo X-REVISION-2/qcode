@@ -14,6 +14,23 @@ import { RemoteTunnel } from "./remote-tunnel"
 
 export const Info = Schema.Struct({
   disabled: Schema.optional(Schema.Boolean),
+  googleClients: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        origin: Schema.String,
+        email: Schema.String,
+        token: Schema.String,
+      }),
+    ),
+  ),
+  googleHost: Schema.optional(
+    Schema.Struct({
+      id: Schema.String.check(Schema.isPattern(/^[a-f0-9]{24}$/)),
+      origin: Schema.String,
+      claim: Schema.String,
+      until: Schema.Number,
+    }),
+  ),
   // Present when remote access is on. The route is generated, never user-set: the secret subdomain the service is
   // served on.
   remote: Schema.optional(Schema.Struct({ route: Schema.String })),
@@ -207,10 +224,12 @@ export const acceptRemote = Effect.fn("cli.service-config.accept-remote")(functi
   yield* write({ ...(yield* read()), remoteAccepted: true })
 })
 
-// Disabling forgets the address, so enabling again issues a new unguessable one. Having had it on counts as
-// accepting remote access.
+export const saveGoogle = Effect.fnUntraced(function* (changes: Pick<Info, "googleHost" | "googleClients">) {
+  yield* write({ ...(yield* read()), ...changes })
+})
+
 const disableRemote = Effect.fnUntraced(function* () {
-  const { remote, ...next } = yield* read()
+  const { remote, googleHost: _host, ...next } = yield* read()
   yield* write(remote === undefined ? next : { ...next, remoteAccepted: true })
 })
 
@@ -225,7 +244,7 @@ export const remote = Effect.fn("cli.service-config.remote")(function* () {
 
 export const get = Effect.fn("cli.service-config.get")(function* (key?: string, name?: string) {
   if (key === undefined) {
-    const { password: _password, ...safe } = yield* read()
+    const { password: _password, googleClients: _clients, googleHost: _host, ...safe } = yield* read()
     // The route is as sensitive as the password: it is the unguessable half of the remote address.
     return JSON.stringify(safe.remote === undefined ? safe : { ...safe, remote: {} }, null, 2)
   }

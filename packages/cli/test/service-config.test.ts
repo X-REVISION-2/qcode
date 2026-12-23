@@ -125,3 +125,31 @@ test("CLI refuses to overwrite an invalid service.json on serve --service while 
   expect(await Bun.file(registration).exists()).toBe(false)
   expect(await Bun.file(file).text()).toBe(raw)
 })
+
+it.live("Google access stays private and closing the tunnel forgets the host enrollment", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "qcode-access-" })
+    const config = path.join(root, "config")
+    const state = path.join(root, "state")
+    yield* Effect.gen(function* () {
+      yield* ServiceConfig.remote()
+      const googleClients = [{ origin: "https://other.example.org", email: "alice@example.org", token: "device-token" }]
+      yield* ServiceConfig.saveGoogle({
+        googleClients,
+        googleHost: {
+          id: "1".repeat(24),
+          origin: "https://computer.example.org",
+          claim: "claim-hash",
+          until: Date.now() + 600000,
+        },
+      })
+      expect(JSON.parse(yield* ServiceConfig.get())).toEqual({ remote: {} })
+      yield* ServiceConfig.set("remote", "false")
+      const next = yield* ServiceConfig.read()
+      expect(next.googleHost).toBeUndefined()
+      expect(next.remote).toBeUndefined()
+      expect(next.googleClients).toEqual(googleClients)
+    }).pipe(Effect.provideService(Global.Service, Global.make({ config, state })))
+  }).pipe(Effect.provide(NodeServices.layer)),
+)
