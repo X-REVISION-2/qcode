@@ -196,6 +196,10 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
         },
       })
     if (url.pathname === "/api/experimental/job") return json({ data: [] })
+    if (url.pathname === "/api/experimental/qcode/workspace" && request.method === "POST") {
+      const body = await request.json()
+      if (body.action === "draft-check" || body.action === "record-command") return json({ items: [] })
+    }
     if (url.pathname === "/api/experimental/migration/v1") return json({ status: "completed" })
     // The prompt footer reads the routed session's goal from the goal plugin's RPC; no fixture sets one.
     if (url.pathname === "/api/rpc/opencode.goal/get") return json({ output: null })
