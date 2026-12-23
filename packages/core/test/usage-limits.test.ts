@@ -1,12 +1,14 @@
 import { expect } from "bun:test"
 import { Credential } from "@opencode/core/credential"
 import { Integration } from "@opencode/core/integration"
+import { ProviderRefresh } from "@opencode/core/plugin/provider/refresh"
 import { UsageLimits } from "@opencode/core/usage-limits"
 import { Model } from "@opencode/schema/model"
 import { Money } from "@opencode/schema/money"
 import { Provider } from "@opencode/schema/provider"
 import { Effect, Exit, Layer } from "effect"
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
+import { TestClock } from "effect/testing"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(Layer.empty)
@@ -81,7 +83,6 @@ const readWith = <A>(
                 key: unused,
                 external: unused,
                 activate: unused,
-                update: unused,
                 remove: unused,
                 status: unused,
               },
@@ -96,12 +97,28 @@ const readWith = <A>(
                   return HttpClientResponse.fromWeb(request, respond(request.url, request))
                 }),
               ),
+              Layer.mock(ProviderRefresh.Service, {
+                register: () => Effect.void,
+                request: (integrationID) =>
+                  Effect.sync(() => {
+                    refreshes.push(integrationID)
+                  }),
+              }),
             ),
           ),
         ),
       ),
     ),
   )
+}
+
+/** Reads usage limits once. */
+const read = (
+  credential: Credential.Value | undefined,
+  respond: (url: string) => Response,
+  requests: HttpClientRequest.HttpClientRequest[] = [],
+  refreshes: string[] = [],
+) => withLimits(credential, respond, { requests, refreshes }, (limits) => limits.get())
 
 const read = (
   credential: Credential.Value | undefined,
@@ -136,15 +153,12 @@ it.effect("reads separate API and Vibe balances with the configured Mistral key"
 it.effect("reads the member's Go allowance and budgets from the Console they signed in to", () =>
   Effect.gen(function* () {
     const requests: HttpClientRequest.HttpClientRequest[] = []
+    const refreshes: string[] = []
     const limits = yield* read(
       signedIn,
-      (url) =>
-        url.endsWith("/zen/go/v1/usage")
-          ? Response.json({
-              usage: { rolling: meter("ok", 42), weekly: meter("ok", 18), monthly: meter("rate-limited", 100) },
-            })
-          : Response.json([budget]),
+      (url) => (url.endsWith("/zen/go/v1/usage") ? Response.json(goUsage) : Response.json([budget])),
       requests,
+      refreshes,
     )
 
     expect(limits).toEqual({
@@ -182,6 +196,8 @@ it.effect("reads the member's Go allowance and budgets from the Console they sig
         },
       ],
     })
+    // A Go allowance is what the provider config may still lack, so the read asks for a reload.
+    expect(refreshes).toEqual(["opencode"])
     // Console reads the workspace from x-org-id; inference, which serves Go, from x-opencode-org-id.
     expect(
       requests
@@ -206,10 +222,39 @@ it.effect("reads the member's Go allowance and budgets from the Console they sig
   }),
 )
 
+it.effect("asks for a config reload once a minute while Console reports Go", () =>
+  Effect.gen(function* () {
+    const refreshes: string[] = []
+    yield* withLimits(
+      signedIn,
+      (url) => (url.endsWith("/current-budgets") ? Response.json([]) : Response.json(goUsage)),
+      { refreshes },
+      (limits) =>
+        Effect.gen(function* () {
+          yield* limits.get()
+          yield* TestClock.adjust("30 seconds")
+          yield* limits.get()
+          expect(refreshes).toEqual(["opencode"])
+          yield* TestClock.adjust("31 seconds")
+          yield* limits.get()
+        }),
+    )
+
+    expect(refreshes).toEqual(["opencode", "opencode"])
+  }),
+)
+
 it.effect("has no Go allowance or budgets to show where Console refuses them", () =>
   Effect.gen(function* () {
     // Go refuses a workspace without the member's subscription; Console refuses budgets to a service account's key.
-    const limits = yield* read(signedIn, () => Response.json({ type: "error" }, { status: 403 }))
+    const requests: HttpClientRequest.HttpClientRequest[] = []
+    const refreshes: string[] = []
+    const limits = yield* read(
+      signedIn,
+      () => Response.json({ type: "error" }, { status: 403 }),
+      requests,
+      refreshes,
+    )
 
     expect(limits).toEqual({
       workspace: {
@@ -219,6 +264,8 @@ it.effect("has no Go allowance or budgets to show where Console refuses them", (
       },
       budgets: [],
     })
+    // Without Go there is no subscription for the cached config to have missed.
+    expect(refreshes).toEqual([])
   }),
 )
 
