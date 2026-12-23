@@ -120,7 +120,7 @@ import { StorageProvider, useStorage } from "./context/storage"
 import { SessionTerminalsProvider } from "./context/session-terminals"
 import { ClientMcp } from "./context/client-mcp"
 import { PanelProvider, usePanel } from "./context/panel"
-import { MediaHost, useMedia } from "./context/media"
+import { MediaHost, MediaProvider, useMedia } from "./context/media"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
 import { saveDraft } from "./component/prompt/draft-stash"
@@ -249,6 +249,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     { concurrency: "unbounded" },
   )
   const directory = location.directory
+  const mediaDirectory = path.join(global.cache, "media")
   const handoff = input.terminalHandoff ? yield* Effect.promise(input.terminalHandoff) : undefined
   const managed = input.server.service
   const service = managed
@@ -452,12 +453,14 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                                             updater={input.updater}
                                                                           >
                                                                             <PanelProvider>
-                                                                              <PluginProvider
-                                                                                packages={input.packages}
-                                                                                directories={pluginDirectories}
-                                                                              >
-                                                                                <App earlyHome={draft !== undefined} />
-                                                                              </PluginProvider>
+                                                                              <MediaProvider directory={mediaDirectory}>
+                                                                                <PluginProvider
+                                                                                  packages={input.packages}
+                                                                                  directories={pluginDirectories}
+                                                                                >
+                                                                                  <App earlyHome={draft !== undefined} />
+                                                                                </PluginProvider>
+                                                                              </MediaProvider>
                                                                             </PanelProvider>
                                                                           </UpdateNotificationProvider>
                                                                         </AttentionProvider>
