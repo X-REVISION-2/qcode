@@ -32,9 +32,14 @@ export const resolve = Effect.fn("cli.server-connection.resolve")(function* (arg
   if (server !== undefined && standalone)
     return yield* Effect.fail(new Error("--server and --standalone cannot be combined"))
   if (server !== undefined) {
-    const password = yield* Env.password
+    const machine = server.startsWith("@")
+      ? yield* Effect.promise(() => import("./account")).pipe(
+          Effect.flatMap(({ resolveMachine }) => resolveMachine(server.slice(1))),
+        )
+      : undefined
+    const password = machine ? Redacted.make(machine.password) : yield* Env.password
     const endpoint = {
-      url: server,
+      url: machine?.url ?? server,
       auth: password ? { type: "basic" as const, username: "opencode", password: Redacted.value(password) } : undefined,
     } satisfies Endpoint
     const client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })

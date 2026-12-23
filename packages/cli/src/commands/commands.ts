@@ -21,7 +21,7 @@ export const Standalone = GlobalFlag.Setting("standalone")({
 
 export const Server = GlobalFlag.Setting("server")({
   flag: Flag.String("server").pipe(
-    Flag.withDescription("Connect to a server URL instead of the background service"),
+    Flag.withDescription("Connect to a server URL or @machine from qcode account list"),
     Flag.optional,
   ),
 })
@@ -591,6 +591,19 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
       ],
+    }),
+    Spec.make("account", {
+      description: "Sign in with Google and manage access to your qcode computers",
+      params: {
+        action: Argument.String("action").pipe(
+          Argument.withDescription("login, logout, list, status, enable or disable"),
+        ),
+        origin: Flag.String("origin").pipe(
+          Flag.withDescription("HTTPS link from Pairing on the shared computer"),
+          Flag.optional,
+        ),
+        desktop: Flag.Boolean("desktop").pipe(Flag.withDefault(false), Flag.withHidden),
+      },
     }),
     Spec.make("pair", {
       description: "Print one-time links to connect a browser or app",

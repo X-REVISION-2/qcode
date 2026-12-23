@@ -1,0 +1,7 @@
+/*
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache

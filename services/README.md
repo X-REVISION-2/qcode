@@ -1,7 +1,7 @@
 # Services
 
 Independently deployed services supporting OpenCode live here. Runtime packages
-and clients live in `packages/`.
+and clients live in `packages/`. [qcode Web](./accounts) runs on each shared computer. Google sign-in uses a shared static page at `ai.xr2.dev`.
 
 | Service                | Purpose                                  | Deployment                   |
 | ---------------------- | ---------------------------------------- | ---------------------------- |

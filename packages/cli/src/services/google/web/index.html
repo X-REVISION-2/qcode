@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#161719" />
+    <title>qcode</title>
+    <link rel="icon" href="/qcode/qcode.svg" />
+    <link rel="stylesheet" href="/qcode/app.css" />
+    <script type="module" src="/qcode/app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="monitor" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M12 17v4m-5 0h10" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18" /></symbol>
+      <symbol id="cloud" viewBox="0 0 24 24">
+        <path d="M6 19a5 5 0 0 1-1-10 7 7 0 0 1 13.5 1A4.6 4.6 0 0 1 18 19Z" />
+      </symbol>
+      <symbol id="folder" viewBox="0 0 24 24">
+        <path d="M2 7V5q0-1 2-1h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Zm0 3h20" />
+      </symbol>
+      <symbol id="model" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5m-9 5v10" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="10" cy="10" r="7" />
+        <path d="m15 15 6 6" />
+      </symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8m2-14v6h-6" /></symbol>
+      <symbol id="stop" viewBox="0 0 24 24">
+        <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+      </symbol>
+    </svg>
+    <div id="welcome" hidden>
+      <section>
+        <img src="/qcode/qcode.svg" width="148" alt="qcode" />
+        <h1>Pick up where<br />you left off.</h1>
+        <p>Sign in with the Google account that owns this computer to open a chat or start a new one.</p>
+        <a id="login" href="/qcode/web/login">Sign in with Google</a>
+        <small>Your chats stay on the shared computer.</small>
+      </section>
+      <svg id="network" viewBox="0 0 440 410" fill="none" stroke-linejoin="round" aria-hidden="true">
+        <g stroke="#424347" stroke-width="1.5">
+          <path
+            d="M24 172 220 59 416 172 220 285Z M24 238l196 113 196-113M24 205l196 113 196-113"
+            stroke-dasharray="4 6"
+          />
+          <path d="M58 135 220 41l162 94M58 275l162 94 162-94" />
+        </g>
+        <g stroke="#ff9d54" stroke-width="2">
+          <path d="m77 122 143 83 142-83M220 205v146" stroke-dasharray="5 5" />
+          <circle cx="220" cy="351" r="4" fill="#ff9d54" />
+          <path d="M123 201v28l97 56 97-56v-28" fill="#34271f" />
+          <path d="m123 201 97-56 97 56-97 56Z" fill="#483021" />
+          <path d="M220 257v28" />
+          <path d="m183 199 37-21 37 21-37 22Zm52 12 25 14" stroke-width="9" />
+        </g>
+        <g stroke="#eeeae5" stroke-width="2.5" fill="#222326">
+          <g transform="translate(29 34) skewY(30)">
+            <rect width="94" height="64" rx="5" />
+            <path d="M47 64v17m-20 0h40" />
+            <path d="m16 20 12 10-12 10m18 0h18" stroke="#ff9d54" fill="none" stroke-width="4" />
+          </g>
+          <g transform="translate(333 51) skewY(-30)">
+            <rect width="52" height="93" rx="7" />
+            <path d="M18 83h16M21 10h10" />
+            <path d="M12 31h28m-28 10h20m-20 10h26" stroke="#ff9d54" stroke-width="3" />
+          </g>
+        </g>
+      </svg>
+    </div>
+    <div id="workspace" hidden>
+      <button id="shade" aria-label="Close sidebar"></button>
+      <aside>
+        <div class="row brand">
+          <img src="/qcode/qcode.svg" width="94" alt="qcode" /><button
+            id="dismiss"
+            class="mobile"
+            aria-label="Close sidebar"
+          >
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
+        <button id="new">
+          <svg><use href="#plus" /></svg>New chat
+        </button>
+        <label class="row search"
+          ><svg><use href="#search" /></svg
+          ><input id="searchBox" type="search" placeholder="Search chats" aria-label="Search chats"
+        /></label>
+        <div class="row heading">
+          <h2>Chats</h2>
+          <button id="reload" title="Refresh chats" aria-label="Refresh chats">
+            <svg><use href="#refresh" /></svg>
+          </button>
+        </div>
+        <nav aria-label="Recent chats"></nav>
+        <button id="account">
+          <span id="initial"></span><span><strong id="email"></strong><small>Google account</small></span
+          ><svg><use href="#cloud" /></svg>
+        </button>
+      </aside>
+      <main>
+        <header class="row">
+          <button id="drawer" class="mobile" aria-label="Open sidebar">
+            <svg><use href="#menu" /></svg>
+          </button>
+          <strong id="title">New chat</strong>
+          <button id="settings" aria-label="Account">
+            <svg><use href="#cloud" /></svg><span>Account</span>
+          </button>
+        </header>
+        <div class="row connection">
+          <svg><use href="#monitor" /></svg>
+          <select id="machine" aria-label="Computer"></select
+          ><span id="status"></span>
+        </div>
+        <div id="scroll">
+          <section id="intro">
+            <img width="110" src="/qcode/qcode.svg" alt="qcode" />
+            <h1></h1>
+            <p></p>
+          </section>
+          <article aria-label="Chat messages"></article>
+        </div>
+        <section id="permissions"></section>
+        <section id="questions"></section>
+        <div id="progress" role="status"></div>
+        <form id="compose" hidden>
+          <textarea
+            id="prompt"
+            rows="2"
+            placeholder="Ask qcode to work on this computer…"
+            aria-label="Message"
+          ></textarea>
+          <div class="row toolbar">
+            <label class="row" id="folderField"
+              ><svg><use href="#folder" /></svg
+              ><input
+                id="directory"
+                aria-label="Working directory"
+                placeholder="Folder"
+                list="directories"
+                autocomplete="off"
+            /></label>
+            <datalist id="directories"></datalist
+            ><select id="agent" aria-label="Agent">
+              <option value="">Default agent</option>
+            </select>
+            <label class="row"
+              ><svg><use href="#model" /></svg
+              ><select aria-label="Model" id="models">
+                <option value="">Model</option>
+              </select></label
+            >
+            <button id="send" type="submit" aria-label="Send">
+              <svg><use href="#arrow" /></svg>
+            </button>
+            <button id="interrupt" type="button" aria-label="Stop" hidden>
+              <svg><use href="#stop" /></svg>
+            </button>
+          </div>
+        </form>
+      </main>
+    </div>
+    <dialog aria-labelledby="preferences">
+      <div class="row">
+        <h2 id="preferences">Account</h2>
+        <button id="closeDialog" aria-label="Close">
+          <svg><use href="#close" /></svg>
+        </button>
+      </div>
+      <p id="identity"></p>
+      <p>You are connected directly to this computer. Signing out ends this browser session.</p>
+      <button id="logout">Sign out</button>
+      <div id="dialogError" role="alert"></div>
+    </dialog>
+    <div id="error" hidden role="alert">
+      <span></span
+      ><button aria-label="Dismiss">
+        <svg><use href="#close" /></svg>
+      </button>
+    </div>
+  </body>
+</html>
