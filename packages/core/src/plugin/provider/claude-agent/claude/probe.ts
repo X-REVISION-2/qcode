@@ -119,7 +119,7 @@ export function isLoggedIn(account: AccountInfo) {
 }
 
 export function loginMessage(configDir: string | undefined) {
-  if (!configDir) return "Claude Code is not logged in. Run `claude auth login` in a terminal."
+  if (!configDir) return "Claude Code is not logged in. Run `claude auth login` or reconnect with a new token from `claude setup-token`."
   if (process.platform === "win32")
     return `Claude Code is not logged in. Run \`$env:CLAUDE_CONFIG_DIR = "${configDir}"; claude auth login\` in PowerShell.`
   return `Claude Code is not logged in. Run \`CLAUDE_CONFIG_DIR="${configDir}" claude auth login\` in a terminal.`

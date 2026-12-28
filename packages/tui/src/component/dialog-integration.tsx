@@ -406,7 +406,7 @@ function selectMethod(
         renderFilter={!newDesigns()}
         options={choices.map((choice) => ({
           title: choice.method.type === "key" ? (choice.method.label ?? "API key") : choice.method.label,
-          value: choice.method.type === "key" ? "key" : choice.method.id,
+          value: [choice.integration.id, choice.method.type === "key" ? "key" : choice.method.id].join("/"),
           onSelect: () => openMethod(choice.integration, choice.method, location, dialog, onConnected),
         }))}
       />
@@ -668,11 +668,14 @@ function KeyMethod(props: {
   const theme = useTheme().surface("dialog")
   const [error, setError] = createSignal<string>()
 
+  const claude = props.integration.id === "claude-agent"
   return (
     <DialogPrompt
       title={props.method.label ?? `Connect ${props.integration.name}`}
-      placeholder="API key"
-      onConfirm={(key) => {
+      placeholder={claude ? "Paste the token from claude setup-token" : "API key"}
+      secret={claude}
+      onConfirm={(value) => {
+        const key = claude ? value.trim() : value
         if (!key) return
         void client.api.integration.connect
           .key({

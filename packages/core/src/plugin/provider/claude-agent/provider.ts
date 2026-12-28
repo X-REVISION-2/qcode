@@ -113,9 +113,14 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
 
 export const connection = Effect.fn("ClaudeProvider.connection")(function* (ctx: Context) {
   const provider = yield* ctx.provider.get({ providerID: ID }).pipe(Effect.option)
-  if (Option.isNone(provider)) return {}
-  const info = provider.value.data
-  return ClaudeQueryOptions.connectionEnv({ settings: info.settings, headers: info.headers, body: info.body })
+  const info = Option.getOrUndefined(provider)?.data
+  const active = yield* ctx.integration.connection.active(ID)
+  const credential = active ? yield* ctx.integration.connection.resolve(active).pipe(Effect.orDie) : undefined
+  return ClaudeQueryOptions.connectionEnv({
+    settings: credential?.type === "key" ? { ...info?.settings, accessToken: credential.key } : info?.settings,
+    headers: info?.headers,
+    body: info?.body,
+  })
 })
 
 export const configDirs = Effect.fn("ClaudeProvider.configDirs")(function* (ctx: Context) {

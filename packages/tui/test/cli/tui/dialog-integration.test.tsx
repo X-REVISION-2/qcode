@@ -341,6 +341,19 @@ test("lists Claude Agent's account and sign-in under Anthropic", async () => {
   fixture.app.mockInput.pressEnter()
   const methods = await fixture.app.waitForFrame((frame) => frame.includes("Connect Anthropic"))
   expect(methods).toMatch(/Claude Agent[\s\S]*API key/)
+  expect(methods).toContain("Claude long-lived token")
+  fixture.app.mockInput.pressArrow("down")
+  fixture.app.mockInput.pressArrow("down")
+  fixture.app.mockInput.pressEnter()
+  await fixture.app.waitForFrame(
+    (frame) =>
+      frame.includes("claude setup-token") && fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable,
+  )
+  await fixture.app.mockInput.typeText("test-setup-token")
+  const entry = await fixture.app.waitForFrame((frame) => frame.includes("•••"))
+  expect(entry).not.toContain("test-setup-token")
+  fixture.app.mockInput.pressEnter()
+  expect(await fixture.saved).toEqual({ key: "test-setup-token" })
 })
 
 test("asks for a sign-in an integration reports it needs before it has any connection", async () => {
@@ -356,7 +369,12 @@ test("asks for a sign-in an integration reports it needs before it has any conne
 })
 
 async function renderMenu(integrationID?: string) {
+  const saved = Promise.withResolvers<unknown>()
   const calls = createFetch(async (url, request) => {
+    if (url.pathname === "/api/integration/claude-agent/connect/key") {
+      saved.resolve(await request.json())
+      return json({})
+    }
     if (url.pathname !== "/api/integration") return undefined
     const directory = decodeURIComponent(request.headers.get("x-opencode-directory") ?? process.cwd())
     return json({
@@ -374,7 +392,10 @@ async function renderMenu(integrationID?: string) {
         {
           id: "claude-agent",
           name: "Claude Agent",
-          methods: [{ type: "external", id: "claude-login", label: "Claude Agent" }],
+          methods: [
+            { type: "external", id: "claude-login", label: "Claude Agent" },
+            { type: "key", label: "Claude long-lived token" },
+          ],
           connections: [{ type: "credential", id: "cred_claude", label: "Claude Agent", method: "external" }],
         },
         { id: "google", name: "Gemini API key", methods: [{ type: "key", label: "Gemini API key" }], connections: [] },
@@ -434,6 +455,7 @@ async function renderMenu(integrationID?: string) {
 
   return {
     app,
+    saved: saved.promise,
     [Symbol.asyncDispose]: async () => app.renderer.destroy(),
   }
 }

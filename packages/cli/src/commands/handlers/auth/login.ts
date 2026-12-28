@@ -161,7 +161,11 @@ const keyLogin = Effect.fn("cli.auth.login.key")(function* (
   method: Extract<ConnectMethod, { type: "key" }>,
   answer?: FormAnswer,
 ) {
-  const key = yield* secret(method.label ?? `Enter your ${integration.name} API key`)
+  const claude = integration.id === "claude-agent"
+  if (claude) log.info("Run `claude setup-token` in another terminal, then paste the token here.")
+  const value = yield* secret(method.label ?? `Enter your ${integration.name} API key`)
+  const key = claude ? value.trim() : value
+  if (!key) return yield* Effect.fail(new Error("A token is required"))
   const progress = spinner()
   progress.start("Saving credential...")
   yield* request((signal) =>

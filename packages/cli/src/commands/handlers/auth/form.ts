@@ -61,7 +61,7 @@ const suppliedAnswer = Effect.fn("cli.auth.form.answer")(function* (field: FormF
 })
 
 export const secret = Effect.fn("cli.auth.secret")(function* (message: string) {
-  yield* requireInteractive("API key input requires an interactive terminal")
+  yield* requireInteractive("Credential input requires an interactive terminal")
   return yield* prompt<string>(() => password({ message, validate: (value) => (!value ? "Required" : undefined) }))
 })
 

@@ -144,6 +144,22 @@ describe("Claude Agent web search", () => {
     }),
   )
 
+  it.live("uses the active setup token for search and drops it when switching to local login", () =>
+    Effect.gen(function* () {
+      const claude = fakeServe()
+      yield* addPlugin(claude.io)
+      const integrations = yield* Integration.Service
+      yield* integrations.connection.key({ integrationID, key: "test-setup-token" })
+      yield* eventually(offered, (offered) => offered)
+      yield* query
+      expect(claude.starts[0]?.server.env?.CLAUDE_CODE_OAUTH_TOKEN).toBe("test-setup-token")
+      yield* connect
+      yield* query
+      expect(claude.starts).toHaveLength(2)
+      expect(claude.starts[1]?.server.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    }),
+  )
+
   it.live("searches on the account folder chats used last", () =>
     Effect.gen(function* () {
       const a = path.resolve("/accounts/a")

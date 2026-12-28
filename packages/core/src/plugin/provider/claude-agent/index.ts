@@ -60,8 +60,9 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
           if (Option.isSome(session) && session.value.parentID) yield* sessions.retire(event.sessionID)
         }),
       )
-      yield* ClaudeProvider.register(ctx, status, io)
+      // Register environment credentials before the provider decides whether to discover models at startup.
       yield* ClaudeIntegration.register(ctx, status)
+      yield* ClaudeProvider.register(ctx, status, io)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)

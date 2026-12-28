@@ -532,6 +532,9 @@ function unresolvedProviderVariables(model: RuntimeInfo, baseURL: string) {
 
 const nativeCredentialSettings = (model: RuntimeInfo, specifier: string, credential: Credential.Value | undefined) => {
   if (!credential) return {}
+  // Claude Agent stores setup tokens through the secret-entry method. Only Claude Code should receive them.
+  if (credential.type === "key" && model.providerID === Provider.ID.claudeAgent)
+    return specifier === Provider.aisdk("@opencode/claude-agent") ? { accessToken: credential.key } : {}
   if (credential.type === "key") return { apiKey: credential.key }
   if (credential.type === "oauth") return tokenSettings(specifier, credential.access)
   // The Bedrock plugin projects the saved profile into settings; SigV4 keeps an ambient bearer token from taking over.

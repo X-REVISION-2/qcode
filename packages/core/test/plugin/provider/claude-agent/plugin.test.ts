@@ -19,6 +19,7 @@ import { Integration } from "@opencode/core/integration"
 import { KV } from "@opencode/core/kv"
 import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { Money } from "@opencode/schema/money"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
@@ -34,6 +35,7 @@ import path from "node:path"
 import { FakeClaude } from "./lib/fake-claude"
 import { FakeIO } from "./lib/fake-io"
 import { TestSessions } from "./lib/sessions"
+import { withEnv } from "../../../fixture/env"
 import { eventually } from "../../../lib/eventually"
 import { testEffect } from "../../../lib/effect"
 import { PluginTestLayer } from "../../fixture"
@@ -528,6 +530,74 @@ describe("ClaudeAgentPlugin idle subagents", () => {
 })
 
 describe("ClaudeAgentPlugin connection", () => {
+  it.live("discovers Claude models on first launch with only CLAUDE_CODE_OAUTH_TOKEN", () =>
+    withEnv({ CLAUDE_CODE_OAUTH_TOKEN: "test-env-token" }, () =>
+      Effect.gen(function* () {
+        const claude = FakeClaude.make([], { probes: true })
+        yield* addPlugin(FakeIO.make({ claude }))
+        const integrations = yield* Integration.Service
+        expect(yield* integrations.connection.active(integrationID)).toEqual({
+          type: "env",
+          name: "CLAUDE_CODE_OAUTH_TOKEN",
+        })
+        yield* eventually(claudeModels, (models) => models.length > 0)
+        expect(claude.runs[0]?.env.CLAUDE_CODE_OAUTH_TOKEN).toBe("test-env-token")
+      }),
+    ),
+  )
+
+  it.live("uses a saved setup token for discovery and chats without forwarding it as an API key", () =>
+    Effect.gen(function* () {
+      const claude = FakeClaude.make(
+        [FakeClaude.expectStartup(), FakeClaude.expectTurn(), FakeClaude.expectInterrupt()],
+        { probes: true },
+      )
+      const registry = yield* addPlugin(
+        FakeIO.make({
+          claude,
+          env: {
+            ANTHROPIC_API_KEY: "shell-key",
+            ANTHROPIC_AUTH_TOKEN: "shell-auth",
+            ANTHROPIC_BASE_URL: "https://gateway.example",
+            CLAUDE_CODE_OAUTH_TOKEN: "shell-token",
+          },
+        }),
+      )
+      const integrations = yield* Integration.Service
+      const token = "test-setup-token"
+      yield* integrations.connection.key({ integrationID, key: token })
+      const models = yield* eventually(claudeModels, (models) => models.some((model) => model.id === "haiku"))
+      const integration = yield* integrations.get(integrationID)
+      expect(JSON.stringify(integration)).not.toContain(token)
+      const active = yield* integrations.connection.active(integrationID)
+      if (!active) throw new Error("Expected the Claude Agent connection")
+      const credential = yield* integrations.connection.resolve(active)
+      const aisdk = yield* AISDK.Service
+      yield* ModelResolver.fromCatalogModel(find(models, "haiku"), credential, {
+        loadAISDK: Effect.fn(function* (runtime) {
+          const language = yield* aisdk.language(runtime)
+          const result = yield* Effect.promise(() =>
+            language.doStream({
+              prompt: TestSessions.prompt("Remember the marker COPPER-OTTER. Reply only with that marker."),
+              headers: { [RequestKind.SESSION_HEADER]: "session-a", [RequestKind.HEADER]: "primary" },
+            }),
+          )
+          yield* Effect.promise(() => TestSessions.collect(result.stream))
+          return yield* aisdk.model(runtime)
+        }),
+      })
+      expect(claude.runs.length).toBeGreaterThanOrEqual(2)
+      for (const run of claude.runs) {
+        expect(run.env.CLAUDE_CODE_OAUTH_TOKEN).toBe(token)
+        expect(run.env.ANTHROPIC_API_KEY).toBeUndefined()
+        expect(run.env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+        expect(run.env.ANTHROPIC_BASE_URL).toBeUndefined()
+      }
+      yield* registry.close()
+      claude.check()
+    }),
+  )
+
   it.live("connecting without claude installed asks the user to install it", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([])

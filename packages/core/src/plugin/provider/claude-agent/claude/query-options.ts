@@ -46,6 +46,7 @@ export function connectionEnv(connection: {
 }): Record<string, string> {
   const env: Record<string, string> = {}
   const settings = connection.settings ?? {}
+  if (typeof settings.accessToken === "string") env.CLAUDE_CODE_OAUTH_TOKEN = settings.accessToken.trim()
   if (typeof settings.baseURL === "string") env.ANTHROPIC_BASE_URL = settings.baseURL
   if (typeof settings.apiKey === "string") env.ANTHROPIC_API_KEY = settings.apiKey
   if (typeof settings.authToken === "string") env.ANTHROPIC_AUTH_TOKEN = settings.authToken
@@ -92,10 +93,21 @@ export function base(input: {
   io: ClaudeIO.Interface
   connection?: Readonly<Record<string, string>>
 }): Options {
+  const env: Record<string, string | undefined> = { ...input.io.env(), ...input.connection, ...ISOLATION_ENV }
+  // Claude Code prefers gateway and API credentials over OAuth. Keep a selected subscription on Claude's endpoint.
+  if (input.connection?.CLAUDE_CODE_OAUTH_TOKEN) {
+    delete env.ANTHROPIC_API_KEY
+    delete env.ANTHROPIC_AUTH_TOKEN
+    delete env.ANTHROPIC_BASE_URL
+    delete env.ANTHROPIC_CUSTOM_HEADERS
+    delete env.CLAUDE_CODE_USE_BEDROCK
+    delete env.CLAUDE_CODE_USE_VERTEX
+    delete env.CLAUDE_CODE_USE_FOUNDRY
+  }
   return {
     pathToClaudeCodeExecutable: input.executable,
     spawnClaudeCodeProcess: input.io.spawn,
-    env: { ...input.io.env(), ...input.connection, ...ISOLATION_ENV },
+    env,
     settingSources: [],
     settings: { disableAllHooks: true },
     // Without summaries, OpenCode has no reasoning text to display

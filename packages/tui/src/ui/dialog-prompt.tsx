@@ -23,6 +23,7 @@ export type DialogPromptProps = {
   subtitle?: string
   description?: () => JSX.Element
   placeholder?: string
+  secret?: boolean
   value?: string
   busy?: boolean
   busyText?: string
@@ -39,6 +40,7 @@ export function DialogPrompt(props: DialogPromptProps) {
   const cursorStyle = useCursorStyle()
   const newDesigns = useNewDesigns()
   const [textareaTarget, setTextareaTarget] = createSignal<TextareaRenderable>()
+  const [filled, setFilled] = createSignal(false)
   let textarea: TextareaRenderable
 
   function confirm() {
@@ -164,7 +166,18 @@ export function DialogPrompt(props: DialogPromptProps) {
     >
       <box gap={1}>
         {props.description?.()}
+        <Show when={props.secret}>
+          <text height={1} wrapMode="none" fg={filled() ? theme.text.formfield.base : theme.text.muted}>
+            {filled() ? "••••••••" : props.placeholder}
+          </text>
+        </Show>
         <textarea
+          position={props.secret ? "absolute" : "relative"}
+          opacity={props.secret ? 0 : 1}
+          selectable={!props.secret}
+          onContentChange={() => {
+            if (props.secret) setFilled(!!textarea.plainText.trim())
+          }}
           height={1}
           wrapMode="none"
           ref={(val: TextareaRenderable) => {

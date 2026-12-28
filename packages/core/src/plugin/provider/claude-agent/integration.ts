@@ -22,6 +22,14 @@ export const register = Effect.fn("ClaudeIntegration.register")(function* (
       integrationID: ClaudeProvider.ID,
       method: { id: METHOD_ID, type: "external", label: "Claude Agent" },
     })
+    editor.method.update({
+      integrationID: ClaudeProvider.ID,
+      method: { type: "key", label: "Claude long-lived token" },
+    })
+    editor.method.update({
+      integrationID: ClaudeProvider.ID,
+      method: { type: "env", names: ["CLAUDE_CODE_OAUTH_TOKEN"] },
+    })
   })
 
   yield* SubscriptionRef.changes(status.state).pipe(
@@ -49,7 +57,7 @@ function problem(state: ClaudeStatus.State): IntegrationConnection.Status | unde
   if (state.type === "missing")
     return {
       status: "needs_auth",
-      message: "Claude Code is not installed. Install it, then run `claude auth login`.",
+      message: "Install Claude Code on the machine running qcode, then reconnect.",
       url: "https://code.claude.com/docs/en/setup",
     }
   // The message already says what went wrong with Claude Code.

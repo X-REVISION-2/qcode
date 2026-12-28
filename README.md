@@ -15,6 +15,12 @@ qcode
 
 Run `qcode` from your project directory, or use `npx @xr2/qcode@latest` for a one-off launch. See the [release guide](packaging/qcode/RELEASING.md) for building from source.
 
+### Claude long-lived tokens
+
+Install Claude Code on the machine running the qcode server. Run `claude setup-token`, then choose **Claude long-lived token** under **/connect → Anthropic** or run `qcode auth login claude-agent --method key` and paste the token at the prompt. Select a **Claude Agent** model in `/models`.
+
+For unattended use, set `CLAUDE_CODE_OAUTH_TOKEN` in the server environment before startup. Saved connections take priority. The token uses Claude Code's subscription login and stays separate from Anthropic API keys. When it expires, generate a new token and reconnect.
+
 ### Local models on Windows and Linux
 
 [Install Ollama separately](https://ollama.com/download) and start it. Use `ollama pull <model>` with a tool-capable model tag. qcode discovers models at `127.0.0.1:11434`. Choose a model with `/ollama` or `/models`. For cloud providers, use `/connect`.
