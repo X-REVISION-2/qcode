@@ -4,7 +4,7 @@ qcode is an MIT-licensed coding agent built on OpenCode.
 
 ## Install the CLI
 
-The v1.0.0 release builds are available from [GitHub Releases](https://github.com/X-REVISION-2/qcode/releases/tag/v1.0.0-release). npm installation is available when the matching package has been published.
+Download the launcher, native npm packages and checksums from [GitHub Releases](https://github.com/X-REVISION-2/qcode/releases/latest) or install the latest npm version below.
 
 The npm CLI requires Node.js 18 or newer. It targets Windows and glibc-based Linux on x64 and ARM64. On macOS, it targets 15 Sequoia, 26 Tahoe, and 27 Golden Gate on Apple silicon, and 15 and 26 on supported Intel Macs.
 
@@ -21,7 +21,7 @@ Run `qcode` from your project directory, or use `npx @xr2/qcode@latest` for a on
 
 ## OpenCode fork
 
-This repository contains the qcode fork. It is built on [OpenCode](https://github.com/anomalyco/opencode) and retains its original MIT license. The fork defaults to the orange `qcode` theme. If you already use a saved theme, choose `qcode` in `/themes`. To launch it from source, install the Bun version declared in `opencode/package.json`, then run:
+This repository contains the qcode fork. It is built on [OpenCode](https://github.com/anomalyco/opencode) and retains its original MIT license. The fork defaults to the orange `qcode` theme. If you already use a saved theme, choose `qcode` in `/themes`. To launch it from source, install the Bun version declared in `package.json`, then run:
 
 ```sh
 bun install --frozen-lockfile
@@ -33,30 +33,11 @@ On macOS, install the [Hugging Face CLI](https://huggingface.co/docs/huggingface
 In a direct iTerm2 session, open an image from the prompt, conversation, or diff viewer and press **I** for a full-window native preview. Press any key to return to the image dialog. Large images use multipart transfer on iTerm2 3.5 and later.
 
 
-### qcode Desktop installers
+### qcode Desktop and Editor
 
-The [release workflow](.github/workflows/qcode-cli.yml) builds DMGs for macOS, NSIS installers for Windows, and AppImage and DEB packages for glibc-based Linux. Each platform has separate x64 and ARM64 installers. The Mac app targets macOS 15, 26, and 27 on Apple silicon and macOS 15 and 26 on supported Intel Macs. Desktop bundles its backend and can run without Node.js or Bun installed. See the [release guide](packaging/qcode/RELEASING.md) for local installer builds and signing.
+[Download qcode Desktop for Apple silicon](https://github.com/X-REVISION-2/qcode-desktop/releases/latest). It includes a matching CLI and server. Switch between **qcode** and **Editor** at the top right or press **⌥⌘A**. Open files, unsaved edits and running sessions stay in the same window.
 
-### qcode Desktop development build
-
-The local OpenCode fork also includes the Electron desktop app. From the `opencode/` checkout:
-
-```sh
-bun install --frozen-lockfile
-bun run --cwd packages/desktop dev
-```
-
-The launcher uses the qcode Desktop name and a dedicated Electron profile. The desktop app uses the OpenCode backend and its conversation storage. The same development command runs on macOS, Windows, and Linux.
-
-Open **Model help** on the new-session screen, or choose **Local models** from the regular model picker.
-
-- **Ollama** on Windows and Linux lists models from your separately installed Ollama instance. Start Ollama and pull a model before selecting it in qcode.
-- **Exo** on macOS lists text models discovered from your running Exo instance on `127.0.0.1:52415`. Start a model in Exo, then select it in qcode.
-- **MLX catalog** on macOS searches Hugging Face's `mlx-community` catalog. On Apple silicon, install `mlx-lm` in a Python environment and launch Desktop from that environment so `mlx_lm.server` is on `PATH`. Selecting a model starts MLX LM on `127.0.0.1:52881`, downloads weights on first use, and selects the model after discovery. Choose a model with a tool-capable chat template for coding tasks.
-
-Desktop starts in qcode's charcoal and orange theme. To apply it to an existing profile, choose **qcode** in **Settings → Appearance**. The standard provider connection flow still handles ChatGPT and Claude.
-
-In the Desktop composer, use `/mhelp` for model help and `/models` for the model picker. On Windows and Linux, `/ollama` opens the Ollama model list. On macOS, `/mlx` downloads MLX weights without starting inference. Download-only mode requires the Hugging Face CLI (`hf`) on `PATH`. A download continues when the dialog closes. Reopen it to check progress or cancel with **Ctrl+X**. **Ctrl+R** retries catalog search. **Connect an integration → Ollama** on Windows and Linux, or **Exo** on macOS, opens local model setup and selection.
+The [native Desktop repository](https://github.com/X-REVISION-2/qcode-desktop) owns the app and editor build. This repository’s `packages/desktop` workspace builds the web client embedded in the CLI.
 
 ### Agent behavior
 

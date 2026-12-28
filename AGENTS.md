@@ -1,3 +1,17 @@
+# qcode
+
+This is the OpenCode fork that ships `@xr2/qcode`. Start with the [fork README](README.md) and [launcher manifest](packaging/qcode/package.json). Treat [QCODE_CHANGES.md](QCODE_CHANGES.md) as historical context. Preserve upstream identifiers used by packages, settings and APIs.
+
+For terminal branding see [getQcodeTheme](packages/tui/src/theme/index.ts) and the [wordmark](packages/util/src/qcode-wordmark.ts). The CLI's [web archive](packages/cli/script/app-assets.ts) defaults to this repository's Rune build. The native app and same-window qcode Editor live in [qcode-desktop](https://github.com/X-REVISION-2/qcode-desktop), including the editor build under `apps/editor`. The former `qcode-ide` checkout is deprecated. Keep the native editor out of the CLI web archive.
+
+In a paired workspace, consult `../PRODUCT.md` and `../DESIGN.md` when present. The [site](services/site/DESIGN.md) has separate design rules.
+
+## qcode releases
+
+Follow [the release guide](packaging/qcode/RELEASING.md). Match the launcher version and all six optional dependencies. Build with the pinned Bun and a complete Rune web bundle. Verify the local tarballs, then use the same macOS ARM64 binary for the paired Desktop release. GitHub releases and npm publication are separate steps. Publish the native packages before the launcher.
+
+## Repository conventions
+
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client` (it also regenerates the Rust client's API files in `packages/cli-rs`, which needs `rustfmt`). Do not edit generated client files directly.
 - Keep `@opencode/ai` (`packages/ai`) and `opencode-ai` (`packages/ai-rs`) in sync at all times; see `packages/ai/AGENTS.md` and `packages/ai-rs/AGENTS.md`.
 - Keep runtime dependencies directed from Schema to Core and Protocol, then from Core and Protocol to Server. Client runtime code may depend on Schema and Protocol but never Core or Server; `sdk` composes Client, Core, and Server.
